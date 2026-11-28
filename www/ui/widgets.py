@@ -300,7 +300,9 @@ def info(master, title: str, message: str) -> None:
 
 
 class Tooltip:
-    """A short explanation that appears when the pointer rests on a widget."""
+    """A short explanation that appears when the pointer rests on a widget. Only one is ever on screen."""
+
+    _showing = None  # the Tooltip whose window is open
 
     def __init__(self, widget, text: str, delay: int = 450):
         self.widget, self.text, self.delay = widget, text, delay
@@ -325,6 +327,9 @@ class Tooltip:
     def show(self):
         if self.win is not None or not self.widget.winfo_exists():
             return
+        if Tooltip._showing is not None and Tooltip._showing is not self:
+            Tooltip._showing.hide()  # never stack two boxes on top of each other
+        Tooltip._showing = self
         self.win = tk.Toplevel(self.widget)
         self.win.wm_overrideredirect(True)
         self.win.attributes("-topmost", True)
@@ -337,6 +342,8 @@ class Tooltip:
 
     def hide(self, _e=None):
         self._cancel()
+        if Tooltip._showing is self:
+            Tooltip._showing = None
         if self.win is not None:
             self.win.destroy()
             self.win = None

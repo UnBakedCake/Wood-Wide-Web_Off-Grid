@@ -7,7 +7,7 @@ import datetime as dt
 import customtkinter as ctk
 
 from ...services import economy as eco
-from ...tree.render import render_png
+from ...tree.render import render_png, tree_filename, tree_title
 from .. import theme as T
 from ..treeview import TreeView
 from ..widgets import Btn, Card, Label, tip
@@ -115,13 +115,14 @@ class HomeScreen(ctk.CTkFrame):
         self.refresh()
 
     def export_png(self):
+        person = self.app.setting("display_name", "")
         path = ctk.filedialog.asksaveasfilename(defaultextension=".png", filetypes=[("PNG image", "*.png")],
-                                                initialfile=f"{self.app.core.economy.state().name}.png")
+                                                initialfile=tree_filename(person))
         if not path:
             return
         scene = self.app.tree_scene()
 
         def work():
-            render_png(scene, 1600, caption=scene.name).save(path)
+            render_png(scene, 1600, caption=tree_title(person)).save(path)
             return path
         self.app.run("png", work, on_done=lambda p: self.app.toast.show(f"Saved your tree to {p}", "ok"))

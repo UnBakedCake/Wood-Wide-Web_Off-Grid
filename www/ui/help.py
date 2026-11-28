@@ -27,6 +27,11 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
             ("Decks", "Click a deck to see its summary, key terms, slides and questions."),
             ("Summaries", "The local AI writes a short, medium or detailed summary. Each point links back to its "
                           "slide. You can have it read aloud or export it."),
+            ("Flashcards", "In a deck's Key terms tab, press Flashcards to test yourself on each term. Mark "
+                           "each card Got it or Missed it, then review the ones you missed. It's practice only, "
+                           "so it never changes your acorns or tree."),
+            ("Slides", "PDF decks show the real pages, one at a time: use Previous / Next or the arrow keys. "
+                       "Switch to Text to see just the words."),
             ("Questions", "Generate multiple-choice questions from a deck, then quiz yourself on them. Flag any "
                           "bad question and it is hidden and can be replaced."),
             ("Study packs", "Open a study pack a classmate sent you (.www.json or a tree .png)."),

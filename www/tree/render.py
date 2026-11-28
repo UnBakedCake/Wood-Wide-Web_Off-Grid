@@ -364,6 +364,18 @@ def render_to_canvas(canvas, scene: Scene, width: int, height: int, tag: str = "
     return geom, (time.perf_counter() - t0) * 1000
 
 
+def tree_title(person: str) -> str:
+    """The caption on a saved tree picture, e.g. "Sam's Wood Wide Web Tree"."""
+    person = (person or "").strip()
+    return f"{person}'s Wood Wide Web Tree" if person else "My Wood Wide Web Tree"
+
+
+def tree_filename(person: str) -> str:
+    """The same title as a file name, without characters Windows or macOS refuse."""
+    import re
+    return re.sub(r'[\\/:*?"<>|]+', "", tree_title(person)).strip() + ".png"
+
+
 def render_png(scene: Scene, width: int = 1000, caption: Optional[str] = None):
     """A Pillow image of the scene (TREE-11). Drawn at 2x and scaled down for smooth edges."""
     from PIL import Image

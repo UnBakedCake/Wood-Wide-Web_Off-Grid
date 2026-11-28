@@ -145,11 +145,12 @@ falls back to the system's own offline voice.
 |---|---|
 | Import | .pptx (slide text **and** speaker notes), .pdf (per page), .docx (per heading); file picker, drag and drop, whole folders; re-imports update the deck; friendly message for scanned PDFs |
 | Summaries | Whole-deck summary streamed from the local model (short / medium / detailed), per-slide summaries, key terms; every bullet links back to its slide; export to Markdown |
-| Slides | PDF decks show the real pages (drawn on this laptop with PDFium, cached); PowerPoint and Word decks show each slide as a card with its title, bullets and speaker notes; summary, key terms and questions can each be made first, independently |
+| Slides | PDF decks open as a page viewer showing the real pages (drawn on this laptop with PDFium, cached), one at a time with Previous / Next and the arrow keys; PowerPoint and Word decks show each slide as a card with its title, bullets and speaker notes; summary, key terms and questions can each be made first, independently |
+| Flashcards | Key terms as flip cards (click or Space), Got it / Missed it (← / →), then review the missed ones; practice only, so acorns and the tree are unaffected |
 | Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), the model re-answers its own question to catch wrong answers, retried on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
 | Quiz | Shuffled options, 1–4 / A–D / Enter shortcuts, feedback with icons + words + colour, Leitner spaced repetition, review-mistakes and mixed modes, read-aloud |
 | Audio | Piper TTS, sentence-by-sentence so it starts fast, cached .wav, play/pause/stop, 0.75–1.5× speed, UK/US voices, highlighted sentence, export to a .wav for your phone |
-| Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export |
+| Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export titled “{your name}'s Wood Wide Web Tree” |
 | Acorns & shop | Ledger-backed currency, streak and quiz bonuses, water, 20+ accessories / creatures / pots / palettes / backgrounds with slots and stage unlocks |
 | Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
 | Nearby | mDNS (`_woodwideweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |

@@ -1,8 +1,10 @@
 """One deck: summary, key terms, slides, questions and sharing (SUM-*, QGN-*, TTS-*, NET-03/12/13)."""
 from __future__ import annotations
 
+import random
 import re
 import threading
+import tkinter as tk
 from pathlib import Path
 
 import customtkinter as ctk
@@ -13,6 +15,7 @@ from ...services import pages
 from ...services.prep import clean_for_model
 from ...services.study import REF_RE
 from ...services.textkit import BULLET_RE
+from ...tree.render import tree_filename
 from .. import theme as T
 from ..widgets import (AudioBar, Btn, Card, Label, Option, Progress, Segmented, Switch, Textbox, confirm,
                        keyboardify, segmented_set, tip)
@@ -279,17 +282,40 @@ class DeckView(ctk.CTkFrame):
 
     # ============================================================= Key terms
     def _build_terms(self, f):
-        top = ctk.CTkFrame(f, fg_color="transparent")
+        self.terms_page = ctk.CTkFrame(f, fg_color="transparent")  # the list of terms
+        self.terms_page.pack(fill="both", expand=True)
+        self.flash = Flashcards(f, self.app, on_close=self._close_flashcards,  # shown instead of the list
+                                is_active=lambda: self.current == "Key terms" and self.winfo_viewable())
+        top = ctk.CTkFrame(self.terms_page, fg_color="transparent")
         top.pack(fill="x", pady=(4, 8))
         Btn(top, "✨ Find key terms", lambda: self.gen_terms(False)).pack(side="left")
         Btn(top, "↻ Regenerate", lambda: self.gen_terms(True), "ghost").pack(side="left", padx=8)
-        self.terms_box = Textbox(f, height=380)
+        self.flash_b = tip(Btn(top, "🃏 Flashcards", self._open_flashcards, "secondary"),
+                           "Test yourself on each term. Just for practice: it doesn't change your acorns or tree.")
+        self.flash_b.pack(side="right")
+        self.terms_box = Textbox(self.terms_page, height=380)
         self.terms_box.pack(fill="both", expand=True, pady=6)
         self.terms_box._textbox.tag_configure("term", font=T.font("h3"))
-        AudioBar(f, self.app, lambda: self.terms_box.get("1.0", "end"), label="Read terms").pack(anchor="w")
+        AudioBar(self.terms_page, self.app, lambda: self.terms_box.get("1.0", "end"),
+                 label="Read terms").pack(anchor="w")
         self._show_terms(self.core.repo.get_key_terms(self.deck_id))
 
+    def _open_flashcards(self):
+        terms = self.core.repo.get_key_terms(self.deck_id)
+        if not terms:
+            self.app.toast.show("Find key terms first, then practise them as flashcards.", "info")
+            return
+        self.terms_page.pack_forget()
+        self.flash.pack(fill="both", expand=True)
+        self.flash.start(terms)
+
+    def _close_flashcards(self):
+        self.flash.pack_forget()
+        self.terms_page.pack(fill="both", expand=True)
+
     def _show_terms(self, terms):
+        if hasattr(self, "flash_b"):
+            self.flash_b.configure(state="normal" if terms else "disabled")
         tb = self.terms_box
         tb.configure(state="normal")
         tb.delete("1.0", "end")
@@ -334,16 +360,16 @@ class DeckView(ctk.CTkFrame):
             self.view_seg.pack(side="right")
             segmented_set(self.view_seg, "Pages")
             tip(self.view_seg, "Pages shows the PDF exactly as it looks. Text shows just the words.")
-        self.slides_note = Label(f, "", "small", wrap=760)
-        self.slides_note.pack(anchor="w")
+        self.slides_note = Label(f, "", "small", wrap=760)  # packed only when there is something to say
+        self.slides_note_anchor = top
         if self.page_status == "missing":
-            self.slides_note.configure(text="The original PDF has moved, so its pages can't be drawn — showing its "
-                                            "text instead. Import the PDF again to see the pages.")
+            self._note("The original PDF has moved, so its pages can't be drawn — showing its text instead. "
+                       "Import the PDF again to see the pages.")
         self.slides_list = ctk.CTkScrollableFrame(f, fg_color="transparent")
-        self.slides_list.pack(fill="both", expand=True, pady=6)
         self.slides_list.grid_columnconfigure(0, weight=1)
-        row = ctk.CTkFrame(f, fg_color="transparent")
-        row.pack(fill="x")
+        self._build_viewer(f)
+        row = self.slides_row = ctk.CTkFrame(f, fg_color="transparent")
+        row.pack(fill="x", side="bottom")
         labels = [c["slide_or_page"] for c in self.chunks] or ["—"]
         self.slide_pick = Option(row, labels, command=self.goto_slide, width=220)
         self.slide_pick.pack(side="left")
@@ -353,21 +379,29 @@ class DeckView(ctk.CTkFrame):
         if self.page_status == "ready":
             self.page_paths = self.core.pages.render(self.deck_id)  # cached: just lists the files
         elif self.page_status == "can_render":
-            self.slides_note.configure(text="Drawing the PDF's pages… you can scroll and read while this runs.")
+            self._note("Drawing the PDF's pages… the first view can take a few seconds.")
             self.app.run(f"pages-{self.deck_id}", self.core.pages.render, self.deck_id, progress=True,
                          on_done=self._pages_ready, on_error=self._pages_failed)
         self._render_slides()
+
+    def _note(self, text: str):
+        """Show (or, with no text, hide) the line of help under the Slides toolbar."""
+        self.slides_note.configure(text=text)
+        if text:
+            self.slides_note.pack(anchor="w", after=self.slides_note_anchor)
+        else:
+            self.slides_note.pack_forget()
 
     def _pages_ready(self, paths):
         if not self.winfo_exists():
             return
         self.page_paths, self.page_status = paths, "ready"
-        self.slides_note.configure(text="")
+        self._note("")
         self._render_slides()
 
     def _pages_failed(self, msg):
         if self.winfo_exists():
-            self.slides_note.configure(text="The PDF's pages couldn't be drawn, so here is its text.")
+            self._note("The PDF's pages couldn't be drawn, so here is its text.")
             if self.view_seg is not None:
                 self.view_seg.pack_forget()
                 self.view_seg = None
@@ -377,10 +411,18 @@ class DeckView(ctk.CTkFrame):
         return self.view_seg is not None and self.view_seg.get() == "Pages"
 
     def _render_slides(self, _result=None):
+        self._sums = self.core.repo.list_summaries(self.deck_id)
+        if self._showing_pages():  # one big page at a time
+            self.slides_list.pack_forget()
+            self.viewer.pack(fill="both", expand=True, pady=(4, 8))
+            self._show_page()
+            return
+        self.viewer.pack_forget()
+        self.slides_list.pack(fill="both", expand=True, pady=(4, 8))
         for w in self.slides_list.winfo_children():
             w.destroy()
         self.slide_cards.clear()
-        sums = self.core.repo.list_summaries(self.deck_id)
+        sums = self._sums
         # footers, page numbers and diagram labels removed, so titles and bullets read cleanly
         self._clean_text = {c["slide_or_page"]: c["text"] for c in clean_for_model(self.chunks)}
         width = max(480, min(880, self.slides_list.winfo_width() - 70)) if self.slides_list.winfo_width() > 100 \
@@ -393,42 +435,132 @@ class DeckView(ctk.CTkFrame):
             Label(self.slides_list, "This deck has no slide text.", "body").grid(row=0, column=0, sticky="w")
 
     def _slide_card(self, c: dict, in_short, width: int) -> ctk.CTkFrame:
-        card = Card(self.slides_list)
-        head = ctk.CTkFrame(card, fg_color="transparent")
-        head.pack(fill="x", padx=14, pady=(12, 4))
+        """A slide's words as a tidy card: number, title, then one bullet per point."""
+        card = Card(self.slides_list, corner_radius=16)
+        ctk.CTkFrame(card, fg_color=T.PRIMARY, width=T.px(5), height=1, corner_radius=3).pack(  # accent stripe
+            side="left", fill="y", padx=(8, 0), pady=14)
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(side="left", fill="both", expand=True)
+        head = ctk.CTkFrame(inner, fg_color="transparent")
+        head.pack(fill="x", padx=14, pady=(14, 6))
         ctk.CTkLabel(head, text=c["slide_or_page"], font=T.font("small"), fg_color=T.SURFACE_2, corner_radius=10,
-                     text_color=T.TEXT, padx=10, height=T.px(24)).pack(side="left")
+                     text_color=T.MUTED, padx=10, height=T.px(24)).pack(side="left", anchor="n")
         text = self._clean_text.get(c["slide_or_page"], c["text"]) or ""
-        lines = [l.strip() for l in text.split("\n") if l.strip()]
+        lines = join_broken_lines([l.strip() for l in text.split("\n") if l.strip()])
         title = lines[0] if len(lines) > 1 and len(lines[0].split()) <= 12 else ""
         body = lines[1:] if title else lines
-        if title:
-            Label(head, title, "h3", wrap=width - 120).pack(side="left", padx=10)
-
-        page = pages.page_number(c["slide_or_page"])
-        if self._showing_pages():
-            path = self.page_paths.get(page)
-            if path is not None:
-                img = Image.open(path)
-                w = min(width, round(T.px(380) * img.width / img.height))  # a whole page fits on screen
-                pic = ctk.CTkImage(light_image=img, dark_image=img, size=(w, round(w * img.height / img.width)))
-                ctk.CTkLabel(card, text="", image=pic).pack(padx=14, pady=(4, 8))
-            else:
-                Label(card, "Drawing this page…", "small").pack(anchor="w", padx=16, pady=8)
-        elif body or not title:
-            text = "\n".join(f"•  {BULLET_RE.sub('', l)}" for l in body) or "(no slide text)"
-            Label(card, text, "body", wrap=width).pack(anchor="w", padx=18, pady=(2, 8))
+        Label(head, title or (lines[0] if lines else "Untitled"), "h3", wrap=width - 140).pack(
+            side="left", padx=12, anchor="n")
+        if title or len(lines) > 1:
+            pts = ctk.CTkFrame(inner, fg_color="transparent")
+            pts.pack(fill="x", padx=16, pady=(0, 10))
+            for l in body:
+                r = ctk.CTkFrame(pts, fg_color="transparent")
+                r.pack(fill="x", pady=2)
+                Label(r, "•", "body", color=accent_colour()).pack(side="left", anchor="n", padx=(4, 8))
+                Label(r, BULLET_RE.sub("", l), "body", wrap=width - 60).pack(side="left", anchor="n",
+                                                                              fill="x", expand=True)
+        elif not lines:
+            Label(inner, "(no text on this slide)", "small").pack(anchor="w", padx=16, pady=(0, 10))
         if in_short:
-            Label(card, f"✨ In short: {in_short}", "body", color=accent_colour(), wrap=width).pack(
-                anchor="w", padx=18, pady=(0, 8))
+            Label(inner, f"✨ In short: {in_short}", "body", color=accent_colour(), wrap=width - 40).pack(
+                anchor="w", padx=16, pady=(0, 10))
         if c.get("notes"):
-            box = ctk.CTkFrame(card, fg_color=T.SURFACE_2, corner_radius=10)
+            box = ctk.CTkFrame(inner, fg_color=T.SURFACE_2, corner_radius=10)
             box.pack(fill="x", padx=14, pady=(0, 12))
             Label(box, "🗒 Speaker notes", "small").pack(anchor="w", padx=12, pady=(8, 0))
-            Label(box, c["notes"], "body", wrap=width - 20).pack(anchor="w", padx=12, pady=(0, 10))
+            Label(box, c["notes"], "body", wrap=width - 60).pack(anchor="w", padx=12, pady=(0, 10))
         else:
-            ctk.CTkFrame(card, fg_color="transparent", height=4).pack()
+            ctk.CTkFrame(inner, fg_color="transparent", height=4).pack()
         return card
+
+    # ----------------------------------------------------- the PDF page viewer
+    def _build_viewer(self, f):
+        """Pages view: the real PDF page, as large as the window allows, one at a time."""
+        self.viewer = ctk.CTkFrame(f, fg_color="transparent")
+        nav = ctk.CTkFrame(self.viewer, fg_color="transparent")
+        nav.pack(fill="x", pady=(0, 6))
+        self.prev_b = Btn(nav, "‹  Previous", lambda: self._turn(-1), "ghost", width=120)
+        self.prev_b.pack(side="left")
+        self.page_l = Label(nav, "", "h3")
+        self.page_l.pack(side="left", padx=16)
+        self.next_b = Btn(nav, "Next  ›", lambda: self._turn(1), "ghost", width=120)
+        self.next_b.pack(side="left")
+        Label(nav, "← → to turn pages", "small").pack(side="right")
+        self.stage = ctk.CTkFrame(self.viewer, fg_color=T.SURFACE_2, corner_radius=16)
+        self.stage.pack(fill="both", expand=True)
+        self.page_pic = ctk.CTkLabel(self.stage, text="", font=T.font("body"), text_color=T.MUTED)
+        self.page_pic.place(relx=0.5, rely=0.5, anchor="center")
+        self.page_short = Label(self.viewer, "", "body", color=accent_colour(), wrap=820)
+        # pages in reading order (a long page may be split into several text chunks: show it once)
+        self.page_list = list(dict.fromkeys(n for n in (pages.page_number(c["slide_or_page"]) for c in self.chunks)
+                                            if n is not None))
+        self.page_i = 0
+        self._resize_job = None
+        self.stage.bind("<Configure>", lambda _e: self._queue_page())
+        root = self.winfo_toplevel()
+        for seq, step in (("<Left>", -1), ("<Right>", 1), ("<Prior>", -1), ("<Next>", 1)):
+            root.bind(seq, lambda e, s=step: self._page_key(s), add="+")
+
+    def _queue_page(self):
+        """Redraw once the window has stopped resizing."""
+        if self._resize_job:
+            self.after_cancel(self._resize_job)
+        self._resize_job = self.after(120, self._show_page)
+
+    def _show_page(self):
+        self._resize_job = None
+        if not self._showing_pages() or not self.page_list or not self.winfo_exists():
+            return
+        n = self.page_list[self.page_i]
+        self.page_l.configure(text=f"Page {n} of {len(self.page_list)}")
+        self.prev_b.configure(state="normal" if self.page_i > 0 else "disabled")
+        self.next_b.configure(state="normal" if self.page_i < len(self.page_list) - 1 else "disabled")
+        label = next((c["slide_or_page"] for c in self.chunks if pages.page_number(c["slide_or_page"]) == n), None)
+        if label:
+            self.slide_pick.set(label)
+        short = " ".join(v for k, v in self._sums.items()
+                         if k.startswith("part:") and pages.page_number(k[5:]) == n)
+        self.page_short.configure(text=f"✨ In short: {short}" if short else "")
+        if short:
+            self.page_short.pack(anchor="w", pady=(8, 0))
+        else:
+            self.page_short.pack_forget()
+        path = self.page_paths.get(n)
+        if path is None:
+            self.page_pic.configure(image=None, text="Drawing this page…")
+            return
+        sw, sh = self.stage.winfo_width() - 32, self.stage.winfo_height() - 32
+        if sw < 50 or sh < 50:
+            return  # not laid out yet: <Configure> will call back
+        with Image.open(path) as im:
+            img = im.copy()
+        scale = min(sw / img.width, sh / img.height)
+        size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+        self._page_img = ctk.CTkImage(light_image=img, dark_image=img, size=size)  # keep a reference
+        self.page_pic.configure(image=self._page_img, text="")
+
+    def _turn(self, step: int):
+        if self.page_list:
+            self.page_i = max(0, min(len(self.page_list) - 1, self.page_i + step))
+            self._show_page()
+
+    def _page_key(self, step: int):
+        if self.current != "Slides" or not self._showing_pages() or not self.winfo_viewable():
+            return None
+        focus = self.focus_get()
+        if focus is not None and focus.winfo_class() in ("Entry", "Text"):
+            return None
+        self._turn(step)
+        return "break"
+
+    def _goto_page(self, label: str) -> bool:
+        n = pages.page_number(label)
+        if n not in self.page_list:
+            return False
+        self.page_i = self.page_list.index(n)
+        self._show_page()
+        return True
 
     def _one_slide_text(self):
         lab = self.slide_pick.get()
@@ -447,7 +579,9 @@ class DeckView(ctk.CTkFrame):
             return
         key = sentence[:30]
         c = next((c for c in self.chunks if key in f"{c['slide_or_page']}. {c['text']}\n{c['notes']}"), None)
-        if c and c["slide_or_page"] in self.slide_cards:
+        if c and self._showing_pages():
+            self._goto_page(c["slide_or_page"])  # turn to the page being read
+        elif c and c["slide_or_page"] in self.slide_cards:
             self._reading_card = self.slide_cards[c["slide_or_page"]]
             self._reading_card.configure(border_color=T.FOCUS, border_width=2)
             self._scroll_to(self._reading_card)
@@ -460,6 +594,9 @@ class DeckView(ctk.CTkFrame):
     def goto_slide(self, label):
         self.select("Slides")
         label = label.strip()
+        if self._showing_pages():
+            self._goto_page(label)
+            return
         card = self.slide_cards.get(label)
         if card is None:
             base = re.sub(r"\s*\(part \d+\)", "", label)
@@ -647,7 +784,7 @@ class DeckView(ctk.CTkFrame):
     def save_png(self):
         """NET-13: the tree is the save file."""
         self._save_pack(self.core.packs.save_png,
-                        ask_save_path(".png", "PNG", f"{self.deck['title']} — tree.png"),
+                        ask_save_path(".png", "PNG", tree_filename(self.core.repo.get_setting("display_name", ""))),
                         "Saved. Anyone with Wood Wide Web can open this picture to get the deck: {}", 7000)
 
     def _offer(self):
@@ -670,3 +807,173 @@ class DeckView(ctk.CTkFrame):
         def work():
             return self.core.network.send_pack(peer, self.core.packs.build(self.deck_id, src))
         self.app.run("send", work, on_done=lambda m: self.app.toast.show(m, "ok"))
+
+
+class Flashcards(ctk.CTkFrame):
+    """Key terms as flip cards. "Got it" / "Missed it" are only for the student's own practice:
+    they never change acorns, water or the tree. Missed cards can be reviewed again at the end,
+    like Review mistakes in the quiz."""
+
+    def __init__(self, master, app, on_close, is_active):
+        super().__init__(master, fg_color="transparent")
+        self.app, self.on_close, self.is_active = app, on_close, is_active
+        self.full: list[dict] = []    # the whole set, for "Shuffle all again"
+        self.cards: list[dict] = []   # this round (the whole set, or just the missed ones)
+        self.missed: list[dict] = []
+        self.i, self.flipped, self.reviewing = 0, False, False
+
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", pady=(4, 8))
+        Btn(top, "←  All key terms", on_close, "ghost", width=140).pack(side="left")
+        self.count_l = Label(top, "", "body")
+        self.count_l.pack(side="left", padx=14)
+        Label(top, "Practice only: doesn't change your acorns or tree.", "small").pack(side="right")
+        self.prog = Progress(self)
+        self.prog.pack(fill="x", pady=(0, 10))
+
+        # the card itself: click anywhere on it to flip
+        self.card = Card(self, border_color=T.ACCENT, border_width=2, corner_radius=20)
+        self.card.pack(fill="both", expand=True, pady=6)
+        self.side_l = Label(self.card, "", "small")
+        self.side_l.pack(anchor="w", padx=22, pady=(16, 0))
+        self.main_l = Label(self.card, "", "big", wrap=700, justify="center", anchor="center")
+        self.main_l.pack(expand=True, padx=30, pady=10)
+        self.src_l = Label(self.card, "", "small", justify="center", anchor="center")
+        self.src_l.pack(pady=(0, 6))
+        self.hint_l = Label(self.card, "", "small", justify="center", anchor="center")
+        self.hint_l.pack(pady=(0, 16))
+        tk_bind(self.card, "<Button-1>", lambda _e: self.flip())
+
+        self.actions = ctk.CTkFrame(self, fg_color="transparent")
+        self.actions.pack(fill="x", pady=(8, 0))
+        self.flip_b = Btn(self.actions, "🔄 Show definition", self.flip, width=200)
+        self.missed_b = Btn(self.actions, "✘ Missed it", lambda: self.mark(False), "danger", width=150)
+        self.got_b = Btn(self.actions, "✔ Got it", lambda: self.mark(True), width=150)
+
+        # the end-of-set screen, shown in place of the card
+        self.end = Card(self, corner_radius=20)
+        self.end_title = Label(self.end, "", "h2", justify="center", anchor="center")
+        self.end_title.pack(pady=(40, 6))
+        self.end_text = Label(self.end, "", "body", wrap=620, justify="center", anchor="center")
+        self.end_text.pack(padx=24)
+        self.end_row = ctk.CTkFrame(self.end, fg_color="transparent")
+        self.end_row.pack(pady=(18, 40))
+
+        root = self.winfo_toplevel()
+        for seq, fn in (("<space>", self.flip), ("<Right>", lambda: self.mark(True)),
+                        ("<Left>", lambda: self.mark(False))):
+            root.bind(seq, lambda e, fn=fn: self._key(fn), add="+")
+
+    # ------------------------------------------------------------------ flow
+    def start(self, terms: list[dict], reviewing: bool = False):
+        if not reviewing:
+            self.full = list(terms)
+        self.cards = random.sample(terms, len(terms))
+        self.missed, self.i, self.reviewing = [], 0, reviewing
+        self.end.pack_forget()
+        self.card.pack(fill="both", expand=True, pady=6)
+        self.actions.pack(fill="x", pady=(8, 0))
+        self._show()
+
+    def _show(self):
+        c = self.cards[self.i]
+        self.flipped = False
+        kind = "Reviewing missed cards" if self.reviewing else "Flashcards"
+        self.count_l.configure(text=f"{kind} · card {self.i + 1} of {len(self.cards)}")
+        self.prog.set(self.i / len(self.cards))
+        self.card.configure(fg_color=T.SURFACE)
+        self.side_l.configure(text="TERM")
+        self.main_l.configure(text=c["term"], font=T.font("big"))
+        self.src_l.configure(text="")
+        self.hint_l.configure(text="Say the meaning to yourself, then click the card or press Space.")
+        self.missed_b.pack_forget()
+        self.got_b.pack_forget()
+        self.flip_b.pack(side="top")
+
+    def flip(self):
+        if not self.cards or self.i >= len(self.cards) or not self.card.winfo_ismapped():
+            return
+        if self.flipped:
+            self._show()
+            return
+        c = self.cards[self.i]
+        self.flipped = True
+        self.card.configure(fg_color=T.SURFACE_2)
+        self.side_l.configure(text=f"DEFINITION · {c['term']}")
+        self.main_l.configure(text=c["definition"], font=T.font("h2"))
+        self.src_l.configure(text=f"From {c['source_ref']}" if c.get("source_ref") else "")
+        self.hint_l.configure(text="Did you know it?   ← Missed it   ·   Got it →")
+        self.flip_b.pack_forget()
+        self.missed_b.pack(side="left", expand=True, anchor="e", padx=8)
+        self.got_b.pack(side="left", expand=True, anchor="w", padx=8)
+
+    def mark(self, knew: bool):
+        if not self.flipped or self.i >= len(self.cards):
+            return  # answer only after seeing the definition
+        if not knew:
+            self.missed.append(self.cards[self.i])
+        self.i += 1
+        if self.i < len(self.cards):
+            self._show()
+        else:
+            self._finish()
+
+    def _finish(self):
+        self.prog.set(1)
+        self.card.pack_forget()
+        self.actions.pack_forget()
+        self.end.pack(fill="both", expand=True, pady=6)
+        n, missed = len(self.cards), list(self.missed)
+        self.count_l.configure(text="Set finished")
+        if not missed:
+            self.end_title.configure(text="🌟 You knew every one!")
+            self.end_text.configure(text=f"All {n} cards right. Shuffle them for another go, or go back to the list.")
+        else:
+            self.end_title.configure(text=f"You got {n - len(missed)} of {n}")
+            self.end_text.configure(text=f"{len(missed)} card{'s' if len(missed) != 1 else ''} to go over again. "
+                                         "Reviewing them now helps them stick.")
+        for w in self.end_row.winfo_children():
+            w.destroy()
+        if missed:
+            Btn(self.end_row, f"🔁 Review {len(missed)} missed", lambda: self.start(missed, reviewing=True),
+                width=200).pack(side="left", padx=6)
+        Btn(self.end_row, "🔀 Shuffle all again", lambda: self.start(self.full), "secondary" if missed else "primary",
+            width=180).pack(side="left", padx=6)
+        Btn(self.end_row, "Done", self.on_close, "ghost", width=90).pack(side="left", padx=6)
+
+    def _key(self, fn):
+        """Keyboard shortcuts only while the flashcards are on screen and no text field has focus."""
+        if not self.winfo_exists() or not self.winfo_ismapped() or not self.is_active():
+            return None
+        focus = self.focus_get()
+        if focus is not None and focus.winfo_class() in ("Entry", "Text"):
+            return None
+        fn()
+        return "break"
+
+
+def join_broken_lines(lines: list[str]) -> list[str]:
+    """PDF text breaks sentences at the edge of the slide ("Automata, Computation" / "and Complexity").
+    Join a line onto the one before when that one clearly hadn't finished."""
+    out: list[str] = []
+    for line in lines:
+        if out and not BULLET_RE.match(line):
+            prev = out[-1]
+            unfinished = prev.endswith((",", "-", "(", "/", "&")) or prev.split()[-1].lower() in (
+                "and", "or", "of", "the", "a", "an", "to", "in", "for", "with", "by", "on")
+            labelled = re.match(r"^\S{1,12}:", line)  # "a: goes to…", "Step 2: …" start a new point
+            continues = not labelled and (line[:1].islower() or line.split()[0].lower() in ("and", "or"))
+            if (unfinished or continues) and not prev.endswith((".", ":", "?", "!")):
+                out[-1] = f"{prev.rstrip('-') if prev.endswith('-') else prev + ' '}{line}".replace("  ", " ")
+                continue
+        out.append(line)
+    return out
+
+
+def tk_bind(widget, seq, fn):
+    """Plain Tk bind on a CTk widget and every Tk widget it is built from."""
+    stack = [widget]
+    while stack:
+        w = stack.pop()
+        stack.extend(w.winfo_children())
+        tk.Misc.bind(w, seq, fn, add="+")

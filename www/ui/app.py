@@ -182,8 +182,7 @@ class App(*_Base):
         chip.pack(side="right", padx=5)
         label = Label(chip, "", "h3", icon=icon, icon_color=icon_color)
         label.pack(side="left", padx=14, pady=T.px(8))
-        tip(chip, hint)
-        tip(label, hint)
+        tip(chip, hint)  # also covers the label inside it: a second tip here showed two boxes at once
         return label
 
     def show(self, key: str):

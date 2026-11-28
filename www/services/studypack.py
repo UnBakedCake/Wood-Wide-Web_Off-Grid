@@ -249,12 +249,12 @@ class StudyPacks:
     def save_png(self, pack: dict, path: str | Path) -> Path:
         """"The tree is the save file": a PNG of your tree with the pack in its text chunks (NET-13)."""
         from PIL.PngImagePlugin import PngInfo
-        from ..tree.render import Scene, render_png
+        from ..tree.render import Scene, render_png, tree_title
         from .economy import stage_index
         tree = pack.get("tree") or self.economy.state().to_public()
         scene = Scene(tree["seed"], tree["growth_points"], tree["health"], stage_index(tree["growth_points"]),
                       tree["equipped"], tree.get("subject_growth", {}))
-        img = render_png(scene, 900, caption=f"{pack['deck']['title']} — from {pack['sender']['name']}")
+        img = render_png(scene, 900, caption=tree_title(pack["sender"]["name"]))
         info = PngInfo()
         payload = base64.b64encode(zlib.compress(encode(pack), 9)).decode()
         info.add_itxt(PNG_KEY, payload, zip=False)
