@@ -328,6 +328,27 @@ def test_peer_server_offer_and_tree(core, files):
         srv.shutdown()
 
 
+def test_silent_classmate_is_dropped(core, monkeypatch):
+    """A laptop that loses Wi-Fi never says goodbye: it must disappear after MISSES_TO_DROP checks,
+    and the classmate's own id must match, so the list is the same on every device."""
+    import socket
+    from www.services import network as net
+    svc = net.NetworkService(core.repo, core.economy, core.packs, post=lambda cb: cb())
+    monkeypatch.setattr(net, "local_ip", lambda: "10.0.0.5")
+    svc.ip, svc.server = "10.0.0.5", object()  # pretend sharing is running on 10.0.0.5
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    free_port = s.getsockname()[1]
+    s.close()  # nothing listens here any more
+    svc.peers["abc"] = {"key": "abc", "name": "Harry", "stage": "Seed", "address": "127.0.0.1",
+                        "port": free_port, "last_seen": 0, "misses": 0, "manual": False}
+    svc.check_now()
+    assert [p["name"] for p in svc.peer_list()] == ["Harry"]  # one miss can be a blip
+    svc.check_now()
+    assert svc.peer_list() == []
+    svc.server = None
+
+
 def test_tts_sentence_split():
     from www.services.tts import split_sentences
     s = split_sentences("• First point. [Slide 2]\n• Second point! Third? ")

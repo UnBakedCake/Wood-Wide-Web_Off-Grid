@@ -153,7 +153,7 @@ falls back to the system's own offline voice.
 | Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export titled “{your name}'s Wood Wild Web Tree” |
 | Acorns & shop | Ledger-backed currency, streak and quiz bonuses, water, 20+ accessories / creatures / pots / palettes / backgrounds with slots and stage unlocks |
 | Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
-| Nearby | mDNS (`_woodwildweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
+| Nearby | mDNS (`_woodwildweb._tcp`), visibility toggle, connect by IP (lists you on both laptops), classmates checked every 5 s and dropped after 2 missed checks, sharing pauses and resumes with your own Wi-Fi, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
 | "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
 | Help | Lucide line icons, a help (?) window on every screen, a "New here?" tip that stays hidden everywhere once dismissed, hover explanations |
 | Your data | One folder, one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |

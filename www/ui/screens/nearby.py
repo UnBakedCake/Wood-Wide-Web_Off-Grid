@@ -81,7 +81,7 @@ class NearbyScreen(ctk.CTkFrame):
         top = ctk.CTkFrame(right, fg_color="transparent")
         top.pack(fill="x")
         Label(top, "🍄 The forest", "h3").pack(side="left")
-        Btn(top, "↻ Refresh trees", self.refresh_forest, "ghost").pack(side="right")
+        Btn(top, "↻ Refresh trees", self.refresh_now, "ghost").pack(side="right")
         self.forest = tk.Canvas(right, highlightthickness=0, bd=0, bg="#dfeedd")
         self.forest.pack(fill="both", expand=True, pady=6)
         self.forest.bind("<Configure>", lambda e: self.draw_forest())
@@ -102,7 +102,10 @@ class NearbyScreen(ctk.CTkFrame):
         self.draw_forest()
 
     def _status(self):
-        if self.net.server:
+        if self.net.sharing_enabled() and not self.net.server:
+            msg = ("⚠ You've lost the network, so classmates can't see you.\nSharing starts again by itself "
+                   "when you're back on Wi-Fi or a hotspot.")
+        elif self.net.server:
             msg = f"🟢 Sharing on · your address: {self.net.ip}:{self.net.port}"
             if self.net.discovery_error:
                 msg += f"\nDiscovery problem: {self.net.discovery_error}"
@@ -118,8 +121,9 @@ class NearbyScreen(ctk.CTkFrame):
             self.net.set_sharing(on)
         except FriendlyError as exc:
             self.share_var.set(False)
-            self.net.repo.set_setting("sharing", "0")
-            self.app.toast.show(str(exc), "error")
+            self.net.set_sharing(False)  # also stops the background checks
+            self.app.toast.show(str(exc).replace(" Sharing will start by itself when you join",
+                                                 " Join"), "error")
         self._status()
         self._peers_changed()
 
@@ -136,6 +140,7 @@ class NearbyScreen(ctk.CTkFrame):
     def _peers_changed(self):
         if not self.winfo_exists():
             return
+        self._status()
         for w in self.peers_frame.winfo_children():
             w.destroy()
         peers = self.net.peer_list()
@@ -263,10 +268,22 @@ class NearbyScreen(ctk.CTkFrame):
         self.app.run("group", self.net.host_group_quiz, title, qs, peers, on_done=done)
 
     # --------------------------------------------------------------- forest
+    def refresh_now(self):
+        """Refresh trees: ask every classmate whether they're still there, then redraw from scratch."""
+        self.forest_l.configure(text="Checking who's still nearby…")
+
+        def done(_r=None):
+            self.forest_l.configure(text="Your tree, and the trees of classmates nearby, linked by fungal threads.")
+            self._peers_changed()
+        self.app.workers.submit(self.net.check_now, on_done=done, on_error=lambda _m: done())
+
     def refresh_forest(self):
         peers = self.net.peer_list()
+        keys = {p["key"] for p in peers}
+        # drop trees of anyone who has left straight away, before fetching the rest
+        self.peer_trees = {k: t for k, t in self.peer_trees.items() if k in keys}
+        self.draw_forest()
         if not peers:
-            self.draw_forest()
             return
 
         def work():
@@ -279,7 +296,8 @@ class NearbyScreen(ctk.CTkFrame):
             return out
 
         def done(trees):
-            self.peer_trees = trees
+            current = {p["key"] for p in self.net.peer_list()}  # someone may have left meanwhile
+            self.peer_trees = {k: t for k, t in trees.items() if k in current}
             self.draw_forest()
         self.app.workers.submit(work, on_done=done)
 
@@ -291,7 +309,8 @@ class NearbyScreen(ctk.CTkFrame):
         st = self.app.core.economy.state()
         trees = [{"seed": st.seed, "growth_points": st.growth_points, "health": st.health,
                   "equipped": st.equipped, "subject_growth": st.subject_growth, "who": f"{st.name} (you)"}]
-        trees += list(self.peer_trees.values())[:5]
+        current = {p["key"] for p in self.net.peer_list()}  # only classmates who are still here
+        trees += [t for k, t in self.peer_trees.items() if k in current][:5]
         n = len(trees)
         sky_h = h * 0.78
         for i in range(12):

@@ -65,7 +65,9 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
         [
             ("Sharing", "Off until you turn it on. Only devices on your own network can see you; nothing goes "
                         "over the internet."),
-            ("Classmates", "See nearby trees, browse the decks they offer and pull one to your Library."),
+            ("Classmates", "See nearby trees, browse the decks they offer and pull one to your Library. "
+                           "Everyone is checked every few seconds: a classmate who leaves or loses Wi-Fi "
+                           "disappears within about 10 seconds, on every laptop."),
             ("Sending", "Send a deck to a classmate. They always choose whether to accept it."),
             ("Group quiz", "Host a quiz everyone nearby answers together, with a shared team score."),
             ("Connect by IP", "If your network blocks discovery (some university Wi-Fi does), type a "
