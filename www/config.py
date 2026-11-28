@@ -28,7 +28,7 @@ ASSETS_DIR = PROJECT_ROOT / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "llama3.2:3b"
+DEFAULT_MODEL = "qwen2.5:7b"  # best quality on 16 GB Macs; llama3.2:3b is the fast option
 OLLAMA_KEEP_ALIVE = "5m"  # NFR-17: model unloads after 5 minutes idle
 
 SERVICE_TYPE = "_woodwideweb._tcp.local."

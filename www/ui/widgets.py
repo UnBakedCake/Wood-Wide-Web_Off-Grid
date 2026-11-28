@@ -168,7 +168,7 @@ class Dialog(ctk.CTkToplevel):
         self.body.pack(fill="both", expand=True, padx=22, pady=18)
         self.bind("<Escape>", lambda e: self.close(None))
         self.protocol("WM_DELETE_WINDOW", lambda: self.close(None))
-        self._w = width
+        self.preferred_width = width  # note: never assign self._w — Tk uses it for the window name
 
     def show(self):
         keyboardify(self)

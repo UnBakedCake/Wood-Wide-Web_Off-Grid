@@ -115,7 +115,7 @@ def test_ai_path_with_retries(core, files):
     r = core.importer.import_file(files["pptx"])
     calls = {"n": 0}
 
-    def fake_json(prompt, system="", temperature=0.4):
+    def fake_json(prompt, system="", temperature=0.4, **kw):
         calls["n"] += 1
         if calls["n"] == 1:
             raise ValueError("bad json")
@@ -328,3 +328,27 @@ def test_tts_sentence_split():
     from www.services.tts import split_sentences
     s = split_sentences("• First point. [Slide 2]\n• Second point! Third? ")
     assert s == ["First point.", "Second point!", "Third?"]
+
+
+def test_offline_summary_covers_deck_and_regenerate_changes_it(core, files):
+    """SUM-01/07: the offline summary spans the lecture, skips lecturer notes, and Regenerate
+    gives a different version instead of the same text."""
+    r = core.importer.import_file(files["pptx"])
+    first = core.study.deck_summary(r.deck_id, "short")["text"]
+    assert first.count("•") == 5
+    assert len({line.rsplit("[", 1)[1] for line in first.splitlines()}) == 5  # 5 different slides
+    assert "Photosynthesis is the process" in first and "Stress that" not in first
+    second = core.study.deck_summary(r.deck_id, "short", regenerate=True)["text"]
+    assert second != first and second.count("•") == 5
+    assert core.study.deck_summary(r.deck_id, "short")["text"] == second  # saved (SUM-05)
+
+
+def test_wrong_ai_answer_is_caught():
+    """NFR-13: a model-marked answer its cited slide doesn't support is rejected."""
+    from www.services.textkit import answer_supported
+    src = "Chlorophyll is a green pigment that absorbs red and blue light. Leaves look green."
+    q = {"stem": "What is the role of chlorophyll?", "correct_index": 2,
+         "options": ["To absorb red and blue light", "To reflect green light", "To split water molecules",
+                     "To produce ATP"]}
+    assert not answer_supported(q, src)
+    assert answer_supported({**q, "correct_index": 0}, src)

@@ -2,12 +2,12 @@
 # Needs internet ONCE; after this the app runs fully offline.
 #
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1
-#   $env:MODEL = "qwen2.5:3b"; powershell -ExecutionPolicy Bypass -File .\setup.ps1   # another model
+#   $env:MODEL = "llama3.2:3b"; powershell -ExecutionPolicy Bypass -File .\setup.ps1   # another model
 
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
-$Model     = if ($env:MODEL) { $env:MODEL } else { "llama3.2:3b" }
+$Model     = if ($env:MODEL) { $env:MODEL } else { "qwen2.5:7b" }   # $env:MODEL = "llama3.2:3b" for the faster, lighter model
 $DataDir   = if ($env:WWW_DATA_DIR) { $env:WWW_DATA_DIR } else { Join-Path $env:APPDATA "WoodWideWeb" }
 $VoicesDir = Join-Path $DataDir "voices"
 $PiperBase = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en"
@@ -53,6 +53,7 @@ if (Get-Command ollama -ErrorAction SilentlyContinue) {
     catch { Start-Process ollama -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep -Seconds 4 }
     ollama pull $Model
     Write-Host "OK  Model $Model ready" -ForegroundColor Green
+    Write-Host "    The Ollama app starts at sign-in (tray icon); Wood Wide Web also starts it if it's stopped."
 }
 
 # 3. Piper voices (UK + US) ---------------------------------------------------

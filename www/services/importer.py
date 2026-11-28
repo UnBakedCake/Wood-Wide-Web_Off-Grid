@@ -33,6 +33,9 @@ def file_hash(path: Path) -> str:
 
 
 def _clean(text: str) -> str:
+    import unicodedata
+    # NFKC turns maths italic letters (𝑎 𝑏 𝑞0) into plain ones, so search, TTS and the model read them
+    text = unicodedata.normalize("NFKC", text)
     text = text.replace("\x0b", "\n").replace(" ", " ")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n", text)
@@ -164,9 +167,53 @@ def split_long(chunks: list[ChunkIn], max_words: int = MAX_WORDS) -> list[ChunkI
     return out
 
 
+MATH_RE = re.compile(r"[=∈∉δΣ∑∗*∪∩→⊆⊂≠≤≥λε]")
+
+
+def clean_for_model(chunks: list[dict]) -> list[dict]:
+    """A copy of the deck's text that small models cope with. Slide exports are full of things that
+    make a 3B model loop: a footer on every page, diagram labels ('a a', 'q0 q1', 'a, b') and
+    animation build-up slides that repeat the same content. The stored deck is left untouched."""
+    import unicodedata
+    from .textkit import is_near_duplicate
+
+    def norm(t: str) -> str:
+        return unicodedata.normalize("NFKC", t or "")
+
+    # 1) lines that repeat on many pages (footers, course codes, page numbers)
+    keyed: dict[str, int] = {}
+    for ch in chunks:
+        for key in {re.sub(r"\d+", "#", l.strip().lower()) for l in norm(ch["text"]).split("\n") if l.strip()}:
+            keyed[key] = keyed.get(key, 0) + 1
+    many = max(4, int(len(chunks) * 0.3))
+    boiler = {k for k, n in keyed.items() if n >= many and len(k) < 60}
+
+    def keep_line(line: str) -> bool:
+        l = line.strip()
+        if not l or re.sub(r"\d+", "#", l.lower()) in boiler or re.fullmatch(r"[\d\s.,/|-]+", l):
+            return False
+        toks = re.split(r"[\s,;]+", l)
+        if all(len(t) <= 3 for t in toks if t) and not MATH_RE.search(l):
+            return False  # 2) diagram labels: 'a a', 'q0 q1', 'a, b', 'ab a'
+        return True
+
+    out: list[dict] = []
+    for ch in chunks:
+        text = "\n".join(l for l in norm(ch["text"]).split("\n") if keep_line(l))
+        notes = norm(ch.get("notes", ""))
+        if len((text + " " + notes).split()) < 4:
+            continue  # nothing left but a title or a diagram
+        prev = out[-1] if out else None
+        if prev and is_near_duplicate(text, prev["text"], 0.85):
+            continue  # 3) animation build-up: the same slide again
+        out.append({**ch, "text": text, "notes": notes})
+    return out or [dict(c, text=norm(c["text"])) for c in chunks]
+
+
 def model_windows(chunks: list[dict], min_words: int = MIN_WORDS, max_words: int = MAX_WORDS) -> list[dict]:
     """Group stored chunks into windows of ~500-1,000 words for the model (IMP-07).
-    Each window remembers which slides/pages it covers."""
+    Each window remembers which slides/pages it covers. Text is cleaned first (clean_for_model)."""
+    chunks = clean_for_model(chunks)
     windows: list[dict] = []
     cur_refs: list[str] = []
     cur_parts: list[str] = []

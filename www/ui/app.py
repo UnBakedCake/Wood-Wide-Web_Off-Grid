@@ -118,6 +118,9 @@ class App(*_Base):
         self.core.network.on_group_invite = self._group_invite
         self.show("tree")
         self.refresh_status()
+        if self.setting("low_spec", "0") != "1" and self.setting("auto_start_ai", "1") == "1":
+            # start the local AI if it's installed but not running, then refresh the status badge
+            self.workers.submit(self.core.ai.ensure_running, on_done=lambda ok: ok and self._status_loop(once=True))
         self._status_loop()
 
     def _build_sidebar(self):
@@ -221,7 +224,7 @@ class App(*_Base):
         self.top_health.configure(text=f"{eco.HEALTH_ICONS[st.health]} {st.health} · {st.stage_name}")
         return st
 
-    def _status_loop(self):
+    def _status_loop(self, once: bool = False):
         """Light-weight check of AI and network every 20 s (SET-01, SET-03)."""
         def check():
             return self.core.ai.status(max_age=0), network_connected()
@@ -247,9 +250,10 @@ class App(*_Base):
             focused = self.focus_displayof() is not None
         except (KeyError, tk.TclError):
             focused = True
-        if focused or not getattr(self, "ai_status", None):
+        if focused or once or not getattr(self, "ai_status", None):
             self.workers.submit(check, on_done=done)
-        self.after(20000, self._status_loop)
+        if not once:
+            self.after(20000, self._status_loop)
 
     def _poll(self):
         self.workers.drain()

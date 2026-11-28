@@ -22,6 +22,14 @@ class AIUnavailable(Exception):
     pass
 
 
+class BadOutput(ValueError):
+    """The model produced something unusable (bad JSON, a repetition loop, a timeout). Callers retry."""
+
+
+# Keep a small model from running away: cap the length and discourage repeating itself.
+GEN_OPTIONS = {"num_ctx": 4096, "repeat_penalty": 1.15, "repeat_last_n": 128}
+
+
 class AIClient:
     def __init__(self, model: str = config.DEFAULT_MODEL, host: str = config.OLLAMA_HOST):
         self.model = model
@@ -31,7 +39,7 @@ class AIClient:
         self._client = None
         if ollama is not None:
             try:
-                self._client = ollama.Client(host=host, timeout=180)
+                self._client = ollama.Client(host=host, timeout=120)
             except Exception:  # noqa: BLE001
                 self._client = None
 
@@ -71,27 +79,86 @@ class AIClient:
 
     # ------------------------------------------------------------- generation
     def stream(self, prompt: str, system: str = "", temperature: float = 0.3,
-               cancel: Optional[threading.Event] = None) -> Iterator[str]:
+               cancel: Optional[threading.Event] = None, max_tokens: int = 900,
+               num_ctx: int = 4096) -> Iterator[str]:
         self._require()
-        for part in self._client.generate(
-            model=self.model, prompt=prompt, system=system, stream=True,
-            keep_alive=config.OLLAMA_KEEP_ALIVE, options={"temperature": temperature, "num_ctx": 4096},
-        ):
-            if cancel is not None and cancel.is_set():
-                break
-            yield part.response
+        try:
+            for part in self._client.generate(
+                model=self.model, prompt=prompt, system=system, stream=True,
+                keep_alive=config.OLLAMA_KEEP_ALIVE,
+                options={**GEN_OPTIONS, "temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx},
+            ):
+                if cancel is not None and cancel.is_set():
+                    break
+                yield part.response
+        except Exception as exc:  # noqa: BLE001 - Ollama errors, loops and timeouts are retryable
+            if self._is_connection_error(exc):
+                self.invalidate()
+                raise AIUnavailable("The local AI stopped responding.") from exc
+            raise BadOutput(f"Model error: {exc}") from exc
 
     def complete(self, prompt: str, system: str = "", temperature: float = 0.3) -> str:
         return "".join(self.stream(prompt, system, temperature))
 
-    def json(self, prompt: str, system: str = "", temperature: float = 0.4) -> Any:
+    def json(self, prompt: str, system: str = "", temperature: float = 0.4, max_tokens: int = 1600,
+             num_ctx: int = 4096) -> Any:
         """Ask for JSON output (QGN-03). Raises ValueError on unparseable output."""
         self._require()
-        resp = self._client.generate(
-            model=self.model, prompt=prompt, system=system, format="json", stream=False,
-            keep_alive=config.OLLAMA_KEEP_ALIVE, options={"temperature": temperature, "num_ctx": 4096},
-        )
-        return parse_json(resp.response)
+        try:
+            resp = self._client.generate(
+                model=self.model, prompt=prompt, system=system, format="json", stream=False,
+                keep_alive=config.OLLAMA_KEEP_ALIVE,
+                options={**GEN_OPTIONS, "temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx},
+            )
+        except Exception as exc:  # noqa: BLE001 - e.g. "token repeat limit reached", read timeouts
+            if self._is_connection_error(exc):
+                self.invalidate()
+                raise AIUnavailable("The local AI stopped responding.") from exc
+            log.info("Model call failed, will retry: %s", exc)
+            raise BadOutput(f"Model error: {exc}") from exc
+        try:
+            return parse_json(resp.response)
+        except ValueError as exc:
+            raise BadOutput(str(exc)) from exc
+
+    @staticmethod
+    def _is_connection_error(exc: Exception) -> bool:
+        """Ollama not reachable at all (vs. a bad answer from a running model)."""
+        name = type(exc).__name__
+        return name in ("ConnectError", "ConnectionError", "ConnectionRefusedError", "RemoteProtocolError")
+
+    def model_size_b(self) -> float:
+        """Parameter count in billions from the model tag (e.g. 'qwen2.5:7b' -> 7); 3 if unknown."""
+        m = re.search(r"(\d+(?:\.\d+)?)b\b", self.model.lower())
+        return float(m.group(1)) if m else 3.0
+
+    def ensure_running(self, wait: float = 8.0) -> bool:
+        """If Ollama is installed but not running, start `ollama serve` in the background so the AI
+        is ready without the user doing anything. It only listens on localhost. Returns True if the
+        server is up afterwards."""
+        if self.status(max_age=0)["running"]:
+            return True
+        exe = find_ollama()
+        if not exe:
+            return False
+        import subprocess
+        import sys
+        kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
+        if sys.platform.startswith("win"):
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0) | \
+                getattr(subprocess, "DETACHED_PROCESS", 0)
+        else:
+            kwargs["start_new_session"] = True  # keeps running after the app closes, like the Ollama app
+        try:
+            subprocess.Popen([exe, "serve"], **kwargs)
+        except OSError:
+            return False
+        end = time.time() + wait
+        while time.time() < end:
+            time.sleep(0.5)
+            if self.status(max_age=0)["running"]:
+                return True
+        return False
 
     def unload(self) -> None:
         """Free the model's memory now (NFR-17)."""
@@ -123,3 +190,16 @@ def parse_json(text: str) -> Any:
             except json.JSONDecodeError:
                 continue
     raise ValueError("Model did not return valid JSON")
+
+
+def find_ollama() -> Optional[str]:
+    import os
+    import shutil
+    exe = shutil.which("ollama")
+    if exe:
+        return exe
+    candidates = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "/Applications/Ollama.app/Contents/Resources/ollama"]
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        candidates.append(os.path.join(local, "Programs", "Ollama", "ollama.exe"))
+    return next((c for c in candidates if os.path.exists(c)), None)

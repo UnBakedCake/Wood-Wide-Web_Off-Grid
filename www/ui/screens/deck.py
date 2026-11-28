@@ -87,6 +87,7 @@ class DeckView(ctk.CTkFrame):
         self.sum_box = Textbox(f, height=360)
         self.sum_box.pack(fill="both", expand=True, pady=6)
         tb = self.sum_box._textbox
+        tb.configure(spacing3=T.px(8), spacing1=T.px(2))  # breathing room between bullets
         tb.tag_configure("reading", background=T.resolve(T.SURFACE_2), underline=True)
         tb.tag_configure("link", foreground=T.resolve(T.PRIMARY) if T.resolve(T.BG) != "#1B211D" else "#8fd19e",
                          underline=True)
@@ -130,6 +131,8 @@ class DeckView(ctk.CTkFrame):
         self.sum_box.configure(state="disabled")
 
     def _show_summary(self):
+        if getattr(self, "_streaming", None) and self._streaming[1] == self._length():
+            return  # a summary for this length is still being written
         saved = self.core.repo.get_summary(self.deck_id, f"deck:{self._length()}")
         if saved:
             self._set_summary(saved)
@@ -153,18 +156,32 @@ class DeckView(ctk.CTkFrame):
         self.gen_b.configure(state="disabled")
         self.regen_b.configure(state="disabled")
         post = self.app.workers.post
+        self._stream_id = getattr(self, "_stream_id", 0) + 1
+        sid = self._stream_id
+        self._streaming = (sid, length)
 
-        def on_token(tok):  # SUM-04: stream into the UI
-            post(lambda: self._append(tok))
+        def on_token(tok):  # SUM-04: stream into the UI (only into the view that asked for it)
+            post(lambda: self._append(tok) if self._streaming == (sid, self._length()) else None)
 
         def done(res):
+            self._streaming = None
             self.regen_b.configure(state="normal")
+            if self._length() != length:
+                self._show_summary()
+                return
             self._set_summary(res["text"])
+            if res.get("ai_failed"):
+                self.sum_status.configure(text="⚠ The local AI got stuck on this lecture, so this summary was made by "
+                                               "the offline summariser. Try Regenerate to ask the AI again.")
+                return
             self.sum_status.configure(text={"ai": "✔ Summary written by the local AI and saved.",
-                                            "fallback": "✔ Summary made by the offline summariser and saved."}
+                                            "fallback": ("✔ " + ("New version" if regenerate else "Summary") + " saved — key sentences picked "
+                                                         "from your slides by the offline summariser. Start Ollama "
+                                                         "for AI-written summaries.")}
                                       .get(res["engine"], "✔ Saved summary."))
 
         def fail(msg):
+            self._streaming = None
             self.regen_b.configure(state="normal")
             self._show_summary()
             self.app.toast.show(msg, "error")

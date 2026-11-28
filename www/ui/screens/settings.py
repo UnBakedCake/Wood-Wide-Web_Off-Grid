@@ -61,6 +61,10 @@ class SettingsScreen(ctk.CTkFrame):
                variable=self.low).pack(anchor="w", padx=16, pady=(12, 2))
         Label(ai, "For older or 8 GB laptops. Summaries pick key sentences and questions are made from key terms.",
               "small", wrap=380).pack(anchor="w", padx=16)
+        self.autostart = ctk.BooleanVar(value=app.setting("auto_start_ai", "1") == "1")
+        Switch(ai, "Start Ollama automatically when the app opens",
+               command=lambda: self._bool("auto_start_ai", self.autostart), variable=self.autostart).pack(
+            anchor="w", padx=16, pady=(10, 2))
         Btn(ai, "Free AI memory now", self.unload, "ghost").pack(anchor="w", padx=16, pady=(10, 4))
         Label(ai, "The model also unloads itself after 5 minutes idle.", "small").pack(anchor="w", padx=16,
                                                                                     pady=(0, 16))

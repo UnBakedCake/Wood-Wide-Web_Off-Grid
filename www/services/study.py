@@ -6,14 +6,15 @@ import logging
 import math
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
 from ..storage import Repository
 from ..workers import FriendlyError
 from . import textkit
-from .ai import AIClient, AIUnavailable
-from .importer import model_windows
+from .ai import AIClient, AIUnavailable, BadOutput
+from .importer import clean_for_model, model_windows
 
 log = logging.getLogger(__name__)
 
@@ -61,15 +62,25 @@ class StudyService:
                 return {"text": saved, "cached": True, "engine": "saved"}
         chunks = self._chunks(deck_id)
         if not self.use_ai():
-            text = textkit.extractive_summary(chunks, LENGTHS[length][1])
+            # Regenerate steps through alternative sentence choices, so it gives a new version (SUM-07)
+            vkey = f"summary_variant:{deck_id}:{length}"
+            variant = int(self.repo.get_setting(vkey, "0"))
+            if regenerate and self.repo.get_summary(deck_id, kind):
+                variant += 1
+                self.repo.set_setting(vkey, variant)
+            text = textkit.extractive_summary(chunks, LENGTHS[length][1], variant, detailed=length == "detailed")
             if on_token:
                 on_token(text)
             self.repo.save_summary(deck_id, kind, text)
             return {"text": text, "cached": False, "engine": "fallback"}
 
-        windows = model_windows(chunks)
+        # summarise the subject, not the course admin (times, rooms, exam weighting)
+        content = [c for c in chunks if not textkit.is_admin(c["text"] + " " + (c.get("notes") or ""))] or chunks
+        windows = model_windows(content)
         instruction, _ = LENGTHS[length]
-        if len(windows) <= 2:
+        total_words = sum(w["words"] for w in windows)
+        if len(windows) <= 2 or total_words <= 2600:
+            # one pass, so the first words stream within seconds (NFR-07); the larger context fits ~2,600 words
             source = "\n\n".join(w["text"] for w in windows)
         else:
             # Map step: compress each ~500-1,000 word window to notes, then reduce (IMP-07)
@@ -79,10 +90,14 @@ class StudyService:
                     raise FriendlyError("Summary cancelled.")
                 if progress:
                     progress(i / (len(windows) + 1), f"Reading part {i + 1} of {len(windows)}…")
-                n = self.ai.complete(
-                    "Write 4 to 6 terse factual notes about this lecture excerpt. Start each note with '- ' "
-                    "and end each note with the slide or page label in square brackets, e.g. [Slide 3].\n\n"
-                    f"{w['text']}", SYSTEM, 0.2)
+                try:
+                    n = self.ai.complete(
+                        "Write 4 to 6 terse factual notes about this lecture excerpt. Start each note with '- ' "
+                        "and end each note with the slide or page label in square brackets, e.g. [Slide 3].\n\n"
+                        f"{w['text']}", SYSTEM, 0.2)
+                except BadOutput:  # the model looped on this part: use its key sentences instead
+                    part = [c for c in chunks if c["slide_or_page"] in w["refs"]]
+                    n = textkit.extractive_summary(part, 5).replace("• ", "- ")
                 notes.append(n.strip())
             source = "\n".join(notes)
         if progress:
@@ -93,17 +108,37 @@ class StudyService:
             "text, for example [Slide 4] or [Page 2]. No introduction and no conclusion, only the bullets.\n\n"
             f"LECTURE:\n{source}"
         )
+        temperature = 0.3
+        previous = self.repo.get_summary(deck_id, kind) if regenerate else None
+        if previous:  # SUM-07: a regenerated summary should read differently, not just reshuffle words
+            prompt += ("\n\nAn earlier summary is below. Write a NEW one: use different wording, start the "
+                       "bullets differently and bring in details the earlier one left out, while staying "
+                       f"accurate to the lecture.\nEARLIER SUMMARY:\n{previous}")
+            temperature = 0.8
+        prompt += f"\n\nRemember: {instruction}, nothing more."
         out: list[str] = []
         try:
-            for tok in self.ai.stream(prompt, SYSTEM, 0.3, cancel):
+            for tok in self.ai.stream(prompt, SYSTEM, temperature, cancel, num_ctx=8192 if total_words > 900 else 4096):
                 out.append(tok)
                 if on_token:
                     on_token(tok)
-        except AIUnavailable:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            raise FriendlyError("The local AI stopped responding. Your deck is safe; try again.") from exc
-        text = tidy_bullets("".join(out))
+        except (BadOutput, AIUnavailable) as exc:
+            # The model looped, timed out or stopped: give the offline summary rather than an error.
+            log.info("AI summary failed (%s); using the offline summariser", exc)
+            text = textkit.extractive_summary(chunks, LENGTHS[length][1], detailed=length == "detailed")
+            self.repo.save_summary(deck_id, kind, text)
+            return {"text": text, "cached": False, "engine": "fallback", "ai_failed": True}
+        text = fix_refs(tidy_bullets("".join(out)), [c["slide_or_page"] for c in chunks])
+        if length != "detailed":  # small models sometimes overrun the requested length (SUM-06)
+            limit = {"short": 5, "medium": 10}[length]
+            kept, n = [], 0
+            for line in text.splitlines():
+                if line.startswith("•"):
+                    n += 1
+                    if n > limit:
+                        break
+                kept.append(line)
+            text = "\n".join(kept)
         if not text:
             raise FriendlyError("The local AI returned an empty summary. Try regenerating it.")
         self.repo.save_summary(deck_id, kind, text)
@@ -212,45 +247,57 @@ class StudyService:
         rejected = 0
         if self.use_ai():
             engine = "ai"
-            windows = _spread(model_windows(chunks), max(1, min(5, math.ceil(n / 3))))
-            per = math.ceil(n / len(windows)) + 1
-            for wi, w in enumerate(windows):
-                if len(made) >= n or (cancel is not None and cancel.is_set()):
+            # Small models write far better questions from a short, focused passage than from 1,000 words of
+            # dense notes, so work through ~250-word passages, richest first, spread across the lecture.
+            passages = question_passages(chunks)
+            # NFR-08 aims for ~60 s per 10 questions with a 3B model; larger models are slower per question,
+            # and generation runs in the background, so give them proportionally longer
+            per_q = 9.0 if self.ai.model_size_b() <= 4 else 20.0
+            deadline = time.time() + max(60.0, per_q * n)
+            calls = 0
+            # up to 3 passes: a passage whose output was bad is retried up to 2 more times (QGN-03)
+            schedule = [(rnd, w) for rnd in range(3) for w in passages]
+            for attempt, w in schedule:
+                if len(made) >= n or calls >= 2 * n + 4 or time.time() > deadline:
                     break
-                need = min(per, n - len(made))
-                for attempt in range(3):  # first try + up to 2 retries (QGN-03)
-                    if progress:
-                        progress(len(made) / n,
-                                 f"Writing questions ({len(made)}/{n})" + (f", retry {attempt}" if attempt else "")
-                                 + "…")
-                    try:
-                        data = self.ai.json(question_prompt(w, need), SYSTEM, 0.5 + 0.1 * attempt)
-                    except ValueError:
+                if cancel is not None and cancel.is_set():
+                    break
+                need = 1  # a small model writes one good question per short passage far more reliably
+                if progress:
+                    progress(len(made) / n, f"Writing questions ({len(made)}/{n})" +
+                             (", second pass" if attempt else "") + "…")
+                calls += 1
+                try:
+                    data = self.ai.json(question_prompt(w, need), SYSTEM, 0.5 + 0.15 * attempt,
+                                        max_tokens=450, num_ctx=2048)
+                except ValueError:  # bad JSON, a repetition loop or a timeout: try again later
+                    rejected += 1
+                    continue
+                except AIUnavailable:
+                    break
+                raw = data.get("questions", data) if isinstance(data, dict) else data
+                if isinstance(raw, dict):
+                    raw = [raw]
+                if not isinstance(raw, list):
+                    rejected += 1
+                    continue
+                valid = []
+                for q in raw:
+                    v = textkit.validate_question(q)
+                    if v is None:
                         rejected += 1
                         continue
-                    except AIUnavailable:
-                        break
-                    raw = data.get("questions", data) if isinstance(data, dict) else data
-                    if isinstance(raw, dict):
-                        raw = [raw]
-                    if not isinstance(raw, list):
-                        rejected += 1
+                    if not v["source_ref"] or v["source_ref"] not in w["refs"]:
+                        v["source_ref"] = _best_ref(v, w, chunks)
+                    src = next((c["text"] + " " + c.get("notes", "") for c in w["chunks"]
+                                if c["slide_or_page"] == v["source_ref"]), w["text"])
+                    if not textkit.answer_supported(v, src) or not self._verify(v, w["text"]):
+                        rejected += 1  # the marked answer isn't supported by its own source
                         continue
-                    valid = []
-                    for q in raw:
-                        v = textkit.validate_question(q)
-                        if v is None:
-                            rejected += 1
-                            continue
-                        if not v["source_ref"] or v["source_ref"] not in w["refs"]:
-                            v["source_ref"] = _best_ref(v, w, chunks)
-                        v["generator"] = "ai"
-                        valid.append(v)
-                    valid = textkit.dedupe(valid, existing + [q["stem"] for q in made])
-                    made += valid[:need]
-                    need -= len(valid[:need])
-                    if need <= 0:
-                        break
+                    v["generator"] = "ai"
+                    valid.append(v)
+                valid = textkit.dedupe(valid, existing + [q["stem"] for q in made])
+                made += valid[:need]
         if len(made) < n:  # top up with the AI-free generator (QGN-07)
             extra = textkit.fallback_questions(
                 chunks, n - len(made), existing_stems=existing + [q["stem"] for q in made],
@@ -266,6 +313,25 @@ class StudyService:
         if progress:
             progress(1.0, f"{len(made)} questions ready")
         return {"count": len(made), "engine": engine, "rejected": rejected}
+
+    def _verify(self, q: dict, source: str) -> bool:
+        """Self-check (NFR-13): the model answers its own question from the cited slide alone,
+        without being told the answer. Disagreement means the question is dropped."""
+        letters = "ABCD"
+        opts = "\n".join(f"{letters[i]}. {o}" for i, o in enumerate(q["options"]))
+        prompt = ("Answer this multiple-choice question using ONLY the text below. "
+                  'Reply only with JSON: {"answer": "<letter A, B, C or D>"}\n\n'
+                  f"TEXT:\n{source}\n\nQUESTION: {q['stem']}\n{opts}")
+        try:
+            data = self.ai.json(prompt, SYSTEM, 0.0, max_tokens=30, num_ctx=2048)
+        except Exception:  # noqa: BLE001 - a failed check shouldn't lose a question
+            return True
+        ans = str(data.get("answer", "") if isinstance(data, dict) else "").strip()
+        m = re.match(r"^\(?([A-Da-d])\b", ans)
+        if m:
+            return letters.index(m.group(1).upper()) == q["correct_index"]
+        hits = [i for i, o in enumerate(q["options"]) if o.lower() == ans.lower()]
+        return hits == [q["correct_index"]] if hits else True
 
     # ---------------------------------------------------------------- export
     def export_summary(self, deck_id: int, path: str | Path) -> Path:
@@ -304,16 +370,65 @@ def question_prompt(window: dict, n: int) -> str:
         f"Write {n} multiple-choice questions that test understanding of the lecture text below.\n"
         "Rules:\n"
         "- Each question has exactly 4 options and exactly 1 correct option.\n"
-        "- Wrong options must be plausible but clearly wrong according to the text.\n"
+        "- The correct option must be stated in the text. Wrong options must be plausible but clearly wrong "
+        "according to the text.\n"
         "- Do not use 'all of the above' or 'none of the above'.\n"
-        "- correct_index is 0, 1, 2 or 3.\n"
+        "- Ask about the subject's ideas, never about the course itself (lecturers, times, rooms).\n"
+        "- Keep options short (under 12 words) and of the same kind (all terms, or all statements).\n"
+        "- answer is the exact text of the correct option, copied from options.\n"
         "- explanation is one sentence saying why the answer is right.\n"
         f"- source is the label of the slide/page the answer comes from, one of: {refs}.\n"
         "- difficulty is easy, medium or hard.\n"
         'Reply only with JSON: {"questions": [{"stem": "...", "options": ["...", "...", "...", "..."], '
-        '"correct_index": 0, "explanation": "...", "source": "Slide 1", "difficulty": "medium"}]}\n\n'
+        '"answer": "...", "explanation": "...", "source": "Slide 1", "difficulty": "medium"}]}\n\n'
         f"LECTURE TEXT:\n{window['text']}"
     )
+
+
+ADMIN_RE = re.compile(r"\b(tutorials?|lectures? (?:are|will)|office hours?|assessment|deadline|blackboard|"
+                      r"moodle|timetable|room|attendance|weeks? \d|\d\s*(?:am|pm)|led by|module leader)\b", re.I)
+
+
+def question_passages(chunks: list[dict], target_words: int = 180) -> list[dict]:
+    """Short passages for question writing, best first but spread across the lecture."""
+    cleaned = clean_for_model(chunks)
+    groups: list[list[dict]] = []
+    cur: list[dict] = []
+    words = 0
+    for ch in cleaned:
+        n = len((ch["text"] + " " + ch.get("notes", "")).split())
+        if cur and words + n > target_words:
+            groups.append(cur)
+            cur, words = [], 0
+        cur.append(ch)
+        words += n
+    if cur:
+        groups.append(cur)
+
+    def score(g: list[dict]) -> float:
+        text = " ".join(c["text"] + " " + c.get("notes", "") for c in g)
+        sents = textkit.sentences(text)
+        defs = sum(1 for x in sents if textkit.DEFN_RE.match(x))
+        admin = len(ADMIN_RE.findall(text))
+        return len(text.split()) / 60 + 2.0 * defs + 0.5 * len(sents) - 3.0 * admin
+
+    scored = [(score(g), i, g) for i, g in enumerate(groups)]
+    good = [x for x in scored if x[0] > 1.0] or scored
+    # round-robin over thirds of the lecture so questions aren't all from the start
+    thirds = [sorted([x for x in good if x[1] * 3 // max(1, len(groups)) == t], key=lambda x: -x[0])
+              for t in range(3)]
+    order = []
+    while any(thirds):
+        for t in thirds:
+            if t:
+                order.append(t.pop(0))
+    out = []
+    for _, _, g in order:
+        out.append({"refs": [c["slide_or_page"] for c in g], "chunks": g,
+                    "text": "\n\n".join(f"[{c['slide_or_page']}]\n{c['text']}" +
+                                        (f"\nSpeaker notes: {c['notes']}" if c.get("notes") else "") for c in g),
+                    "words": sum(len(c["text"].split()) for c in g)})
+    return out
 
 
 def _spread(items: list, k: int) -> list:
@@ -337,6 +452,14 @@ def _best_ref(q: dict, window: dict, chunks: list[dict]) -> str:
 
 
 def tidy_bullets(text: str) -> str:
+    # models sometimes write maths as LaTeX: \( q_0 \), \delta, \Sigma, \subseteq
+    latex = {r"\delta": "δ", r"\Sigma": "Σ", r"\sigma": "σ", r"\epsilon": "ε", r"\varepsilon": "ε",
+             r"\subseteq": "⊆", r"\cup": "∪", r"\cap": "∩", r"\in": "∈", r"\times": "×",
+             r"\rightarrow": "→", r"\to": "→", r"\geq": "≥", r"\leq": "≤", r"\ldots": "…", r"\{": "{", r"\}": "}"}
+    text = re.sub(r"\\[()\[\]]", "", text)
+    for k, v in latex.items():
+        text = text.replace(k, v)
+    text = re.sub(r"_\{?(\w)\}?", r"\1", text)  # q_0 -> q0
     lines = []
     for line in text.splitlines():
         line = line.strip()
@@ -348,6 +471,7 @@ def tidy_bullets(text: str) -> str:
         line = re.sub(r"^(?:[-*•●]|\d+[.)])\s*", "", line)
         if line.lower().startswith(("here is", "here are", "sure", "summary:")):
             continue
+        line = re.sub(r"\s*(\[(?:Slide|Page|Section|Table)[^\]]*\])\s*([.;,])\s*$", r"\2 \1", line)
         lines.append(f"• {line}" if not line.endswith(":") else line)
     return "\n".join(lines)
 
@@ -358,3 +482,27 @@ REF_RE = re.compile(r"\[((?:Slide|Page|Section|Table)[^\]]*)\]")
 def bullet_refs(line: str) -> list[str]:
     """Source labels at the end of a summary bullet (SUM-08)."""
     return REF_RE.findall(line)
+
+
+def fix_refs(text: str, labels: list[str]) -> str:
+    """Make source labels match the deck (SUM-08): small models write [Slide 12] for a PDF whose
+    pages are 'Page 12'. Unknown labels are mapped to a real one with the same number, or dropped."""
+    known = set(labels)
+    by_num: dict[str, str] = {}
+    for lab in labels:
+        m = re.search(r"(\d+)", lab)
+        if m:
+            by_num.setdefault(m.group(1), lab)
+
+    def one(label: str) -> str | None:
+        label = label.strip()
+        if label in known:
+            return label
+        m = re.search(r"(\d+)", label)
+        return by_num.get(m.group(1)) if m else None
+
+    def repl(m: re.Match) -> str:
+        fixed = [x for x in (one(p) for p in m.group(1).split(",")) if x]
+        return f"[{', '.join(dict.fromkeys(fixed))}]" if fixed else ""
+
+    return REF_RE.sub(repl, text)

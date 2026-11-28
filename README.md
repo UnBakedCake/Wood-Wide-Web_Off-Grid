@@ -18,9 +18,40 @@ Built at HackSheffield 11 for the **Off The Grid** theme.
 .venv/bin/python main.py # then works with Wi-Fi off
 ```
 
-`setup.sh` installs the Python packages into `.venv`, pulls `llama3.2:3b` into Ollama (set `MODEL=…` to
-pick another 3–4B model), downloads a UK and a US Piper voice, bundles the OpenDyslexic font and writes
-demo decks to `assets/demo_decks/`.
+`setup.sh` installs the Python packages into `.venv`, installs Ollama with Homebrew and pulls `qwen2.5:7b`
+(set `MODEL=llama3.2:3b` for a faster, lighter model), downloads a UK and a US Piper voice, bundles the OpenDyslexic
+font and writes demo decks to `assets/demo_decks/`.
+
+### Choosing a model
+
+| Model | Download | Quality | Speed on a MacBook Air M4 |
+|---|---|---|---|
+| `qwen2.5:7b` (default) | 4.7 GB | Best: handles maths and formal notation | ~40 s to first summary words, ~3.5 min per 10 questions |
+| `llama3.2:3b` | 2.0 GB | Good on plain prose, weak on dense notation | ~3 s to first words, ~100 s per 10 questions |
+
+Switch any time in *Settings → Local AI*; it lists every model you've pulled. Question generation runs in the
+background, and saved summaries and questions never wait on the model, so for a live demo generate them
+beforehand. Laptops with 8 GB of RAM should use `llama3.2:3b` or low-spec mode.
+
+### Keeping the local AI running
+
+The AI features need the Ollama server running on this laptop. You normally don't have to do anything:
+
+- `setup.sh` registers Ollama as a login service (`brew services start ollama`), so it starts with your Mac.
+- If Ollama is installed but stopped, Wood Wide Web starts it in the background when it opens
+  (turn this off in *Settings → Local AI*).
+- The top bar shows **🧠 AI ready: qwen2.5:7b** when it's working.
+
+To start or stop it by hand:
+
+```bash
+brew services start ollama   # start now and at every login
+brew services stop ollama    # stop it and remove it from login
+ollama serve                 # run it in this terminal only, until you close it
+```
+
+If Ollama isn't running, everything else still works: summaries come from the offline summariser and new
+questions from the offline generator.
 
 The app still opens and works if Ollama is off, Piper is missing or there's no network: quizzes use saved
 questions, a no-AI generator writes new ones, and speech falls back to the system's own offline voice.
@@ -38,9 +69,9 @@ questions, a no-AI generator writes new ones, and speech falls back to the syste
    ```
 
    It creates `.venv`, installs the Python packages, installs Ollama with `winget` (or tells you where to
-   download it) and pulls `llama3.2:3b`. It also downloads the UK and US Piper voices and the OpenDyslexic
+   download it) and pulls `qwen2.5:7b`. It also downloads the UK and US Piper voices and the OpenDyslexic
    font, and writes demo decks to `assets\demo_decks\`. To use another model, set it first:
-   `$env:MODEL = "qwen2.5:3b"`.
+   `$env:MODEL = "llama3.2:3b"`.
 4. **Start the app** (works with Wi-Fi off from here on):
 
    ```powershell
@@ -49,8 +80,9 @@ questions, a no-AI generator writes new ones, and speech falls back to the syste
 
 Notes for Windows:
 - Your data lives in `%APPDATA%\WoodWideWeb\` (one SQLite file, audio cache and voices).
-- Ollama runs as a tray app after installing. If the top bar says *AI off*, open **Ollama** from the
-  Start menu. Everything else works without it.
+- Ollama installs as a tray app that starts when you sign in. If it's stopped, Wood Wide Web starts it
+  when it opens (turn this off in *Settings → Local AI*). You can also open **Ollama** from the Start menu.
+  The top bar shows **🧠 AI ready** when it's working; everything else works without it.
 - Without the Piper voices, read-aloud uses the built-in Windows voice (SAPI), still offline.
   Pause stops the current sentence, and Resume replays that sentence from its start.
 - The first time you turn on **Nearby**, Windows Firewall asks whether Python may use the network.
@@ -104,6 +136,7 @@ sharing on, to peers on private/link-local addresses. No analytics, telemetry or
 ```bash
 .venv/bin/python -m pytest -q                        # services, tree, packs, peer server
 WWW_DATA_DIR=/tmp/www-smoke .venv/bin/python tests/smoke_ui.py   # drives the real window
+WWW_DATA_DIR=/tmp/www-dialogs .venv/bin/python tests/dialogs_ui.py  # opens and answers every dialog
 ```
 
 ## Demo tips

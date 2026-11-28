@@ -26,7 +26,7 @@
 - Peer HTTP over the real LAN interface; zeroconf register/browse/resolve over loopback.
 
 ## Before the demo
-1. `./setup.sh` on the demo MacBook (installs Ollama + model, Piper voices, font).
-2. Benchmark `llama3.2:3b` against `qwen2.5:3b` on real slides (Settings → Model).
+1. `./setup.sh` on the demo MacBook (installs Ollama + model as a login service, Piper voices, font). On Windows: `setup.ps1`.
+2. Default model is `qwen2.5:7b` (better questions; ~3.5 min per 10 questions on an M4). For the live demo, pre-generate summaries and questions, or switch to `llama3.2:3b` in Settings for speed (~3 s to first words, ~100 s per 10 questions).
 3. Run through the demo with Wi-Fi off; pre-generate questions for the stage deck.
 4. Test Nearby on a phone hotspot with the second laptop.
