@@ -1,0 +1,20 @@
+# Credits
+
+Wood Wide Web bundles no third-party models, voices or fonts in this repository; `setup.sh` downloads
+them once, from their official sources, under their own licences.
+
+| What | Source | Licence |
+|---|---|---|
+| Local AI runtime | [Ollama](https://ollama.com) | MIT |
+| Default model | Llama 3.2 3B Instruct (Meta), via Ollama | Llama 3.2 Community Licence |
+| Alternative models | Qwen 2.5 3B (Alibaba), Gemma 3 4B (Google) | Their own licences |
+| Text-to-speech | [Piper](https://github.com/rhasspy/piper) / `piper-tts` | MIT (engine), GPL-3.0 for espeak-ng data |
+| Voices | `en_GB-alba-medium`, `en_US-lessac-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) | See each voice's model card (CC BY 4.0 / research datasets) |
+| Dyslexia font | [OpenDyslexic](https://opendyslexic.org) by Abbie Gonzalez | SIL Open Font License 1.1 |
+| UI toolkit | [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) | MIT |
+| Documents | python-pptx (MIT), pypdf (BSD), python-docx (MIT) | |
+| Discovery | [python-zeroconf](https://github.com/python-zeroconf/python-zeroconf) | LGPL-2.1 |
+| Images | Pillow | MIT-CMU (HPND) |
+| Drag and drop | tkinterdnd2 / tkdnd | MIT / BSD |
+
+Tree, accessories and all artwork are drawn by code in `www/tree/`.

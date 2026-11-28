@@ -1,0 +1,278 @@
+"""Settings, AI status and data ownership (SET-*, PRF-04..07, HLT-08/09)."""
+from __future__ import annotations
+
+import subprocess
+import sys
+
+import customtkinter as ctk
+
+from ... import config
+from ...services.profile import ProfileService
+from ...workers import FriendlyError
+from .. import theme as T
+from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, keyboardify, segmented_set
+
+
+class SettingsScreen(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=T.BG, corner_radius=0)
+        self.app = app
+        self.core = app.core
+        s = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        s.pack(fill="both", expand=True, padx=14, pady=10)
+        s.grid_columnconfigure((0, 1), weight=1, uniform="s")
+        Label(s, "Settings", "h1").grid(row=0, column=0, sticky="w", padx=10, pady=(8, 6))
+
+        # ---------------------------------------------------------- appearance
+        a = self._card(s, 1, 0, "🎨 Appearance & reading")
+        Label(a, "Theme", "body").pack(anchor="w", padx=16)
+        seg = Segmented(a, ["Light", "Dark", "System"], command=self.set_appearance)
+        seg.pack(anchor="w", padx=16, pady=(2, 10))
+        segmented_set(seg, app.setting("appearance", "Light"))
+        Label(a, "Text size", "body").pack(anchor="w", padx=16)
+        ts = Segmented(a, list(T.SIZES), command=self.set_text_size)
+        ts.pack(anchor="w", padx=16, pady=(2, 10))
+        segmented_set(ts, app.setting("text_size", "Normal"))
+        self.dys = ctk.BooleanVar(value=app.setting("dyslexic_font", "0") == "1")
+        Switch(a, "Dyslexia-friendly font", command=self.set_dyslexic, variable=self.dys).pack(anchor="w", padx=16,
+                                                                                              pady=4)
+        fam = T.dyslexic_family(self)
+        Label(a, f"Uses {fam}" + ("" if fam.startswith("OpenDyslexic") else
+                                  " (run setup.sh to bundle OpenDyslexic)"), "small").pack(anchor="w", padx=16)
+        self.seasons = ctk.BooleanVar(value=app.setting("seasons", "1") == "1")
+        Switch(a, "Seasonal leaf colours", command=lambda: self._bool("seasons", self.seasons),
+               variable=self.seasons).pack(anchor="w", padx=16, pady=(8, 4))
+        self.subj = ctk.BooleanVar(value=app.setting("subject_colours", "1") == "1")
+        Switch(a, "Colour branches by subject", command=lambda: self._bool("subject_colours", self.subj),
+               variable=self.subj).pack(anchor="w", padx=16, pady=(4, 16))
+
+        # ------------------------------------------------------------------ AI
+        ai = self._card(s, 1, 1, "🧠 Local AI (Ollama)")
+        self.ai_status = Label(ai, "Checking…", "body", wrap=380)
+        self.ai_status.pack(anchor="w", padx=16)
+        Label(ai, "Model", "body").pack(anchor="w", padx=16, pady=(8, 0))
+        r = ctk.CTkFrame(ai, fg_color="transparent")
+        r.pack(fill="x", padx=12)
+        self.model_menu = Option(r, [self.core.ai.model], command=self.set_model, width=240)
+        self.model_menu.pack(side="left", padx=4)
+        Btn(r, "↻ Refresh", self.refresh_ai, "ghost", width=90).pack(side="left")
+        self.low = ctk.BooleanVar(value=app.setting("low_spec", "0") == "1")
+        Switch(ai, "Low-spec mode (no AI; offline generator only)", command=self.set_low,
+               variable=self.low).pack(anchor="w", padx=16, pady=(12, 2))
+        Label(ai, "For older or 8 GB laptops. Summaries pick key sentences and questions are made from key terms.",
+              "small", wrap=380).pack(anchor="w", padx=16)
+        Btn(ai, "Free AI memory now", self.unload, "ghost").pack(anchor="w", padx=16, pady=(10, 4))
+        Label(ai, "The model also unloads itself after 5 minutes idle.", "small").pack(anchor="w", padx=16,
+                                                                                    pady=(0, 16))
+
+        # --------------------------------------------------------------- voice
+        v = self._card(s, 2, 0, "🔊 Voice (Piper, offline)")
+        self.voice_status = Label(v, "", "small", wrap=380)
+        self.voice_status.pack(anchor="w", padx=16)
+        names = list(config.VOICES.values())
+        self.voice_menu = Option(v, names, command=self.set_voice, width=300)
+        self.voice_menu.pack(anchor="w", padx=16, pady=6)
+        self.voice_menu.set(config.VOICES.get(self.core.tts.voice, names[0]))
+        self.speed_l = Label(v, "", "body")
+        self.speed_l.pack(anchor="w", padx=16)
+        self.speed = ctk.CTkSlider(v, from_=0.75, to=1.5, number_of_steps=15, command=self.set_speed,
+                                   button_color=T.BROWN, progress_color=T.PRIMARY)
+        self.speed.set(self.core.tts.speed)
+        self.speed.pack(fill="x", padx=16, pady=4)
+        self._speed_label()
+        Btn(v, "▶ Test voice", lambda: app.speak("Hello! I'm reading your notes, right here on your laptop."),
+            "secondary").pack(anchor="w", padx=16, pady=(6, 4))
+        Btn(v, "Clear audio cache", self.clear_audio, "ghost").pack(anchor="w", padx=16, pady=(0, 16))
+
+        # ---------------------------------------------------------------- tree
+        t = self._card(s, 2, 1, "🌳 Tree & profile")
+        Btn(t, "Rename tree", self.rename_tree, "ghost").pack(anchor="w", padx=16, pady=3)
+        Btn(t, "Change display name", self.rename_me, "ghost").pack(anchor="w", padx=16, pady=3)
+        Label(t, "Holiday mode pauses water drain while you're away.", "small", wrap=380).pack(anchor="w", padx=16,
+                                                                                              pady=(10, 0))
+        hr = ctk.CTkFrame(t, fg_color="transparent")
+        hr.pack(fill="x", padx=12, pady=4)
+        self.holiday_menu = Option(hr, ["3 days", "7 days", "14 days", "30 days"], width=110)
+        self.holiday_menu.pack(side="left", padx=4)
+        Btn(hr, "Start holiday", self.start_holiday, "secondary", width=120).pack(side="left", padx=4)
+        Btn(hr, "End", self.end_holiday, "ghost", width=60).pack(side="left")
+        Label(t, "Demo: fast-forward time (also on the Tree screen).", "small").pack(anchor="w", padx=16,
+                                                                                  pady=(10, 0))
+        fr = ctk.CTkFrame(t, fg_color="transparent")
+        fr.pack(fill="x", padx=12, pady=(4, 16))
+        for d in (1, 3, 7):
+            Btn(fr, f"+{d} d", lambda d=d: self.ff(d), "ghost", width=60).pack(side="left", padx=2)
+        Btn(fr, "Reset", self.reset_clock, "ghost", width=70).pack(side="left", padx=2)
+
+        # ---------------------------------------------------------------- data
+        d = self._card(s, 3, 0, "🔒 Where is my data?", span=2)
+        self.data_l = Label(d, "", "body", wrap=820)
+        self.data_l.pack(anchor="w", padx=16)
+        Label(d, "Everything lives in this one folder: one SQLite database and a cache of audio. Nothing is "
+                 "uploaded — no analytics, no telemetry, no update checks, no accounts.", "small",
+              wrap=820).pack(anchor="w", padx=16, pady=(4, 8))
+        dr = ctk.CTkFrame(d, fg_color="transparent")
+        dr.pack(fill="x", padx=12, pady=(0, 16))
+        Btn(dr, "📂 Show folder", self.open_folder, "ghost").pack(side="left", padx=4)
+        Btn(dr, "💾 Export backup…", self.export_backup, "secondary").pack(side="left", padx=4)
+        Btn(dr, "📥 Restore backup…", self.import_backup, "ghost").pack(side="left", padx=4)
+        Btn(dr, "🗑 Delete all my data", self.delete_all, "danger").pack(side="right", padx=4)
+
+        about = self._card(s, 4, 0, "🌍 About", span=2)
+        Label(about, "Wood Wide Web works with Wi-Fi turned off. The only connections it ever makes are to Ollama "
+                     "on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
+                     "Model: Ollama + an open 3–4B model. Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
+                     "See README and CREDITS.", "small", wrap=820).pack(anchor="w", padx=16, pady=(0, 16))
+
+    def _card(self, s, row, col, title, span=1):
+        c = Card(s)
+        c.grid(row=row, column=col, columnspan=span, sticky="nsew", padx=8, pady=8)
+        Label(c, title, "h3").pack(anchor="w", padx=16, pady=(14, 6))
+        return c
+
+    def on_show(self):
+        info = self.core.profile.data_info()
+        self.data_l.configure(text=f"📁 {info['folder']}\nTotal {info['total']} · database {info['database']} · "
+                                   f"audio cache {info['audio']} · voices {info['voices']}")
+        tts = self.core.tts.status()
+        eng = {"piper": "✔ Piper is ready (fully offline).",
+               "say": "Piper voice not installed — using the macOS offline voice instead. Run setup.sh to add Piper.",
+               "none": "⚠ No offline voice found. Run setup.sh."}[tts["engine"]]
+        inst = ", ".join(config.VOICES[v] for v in tts["installed_voices"]) or "none"
+        self.voice_status.configure(text=f"{eng}\nInstalled Piper voices: {inst}")
+        self.refresh_ai()
+
+    # ---------------------------------------------------------------- handlers
+    def _bool(self, key, var):
+        self.core.repo.set_setting(key, "1" if var.get() else "0")
+
+    def set_appearance(self, v):
+        self.core.repo.set_setting("appearance", v)
+        ctk.set_appearance_mode(v)
+        self.app.apply_text_settings()
+
+    def set_text_size(self, v):
+        self.core.repo.set_setting("text_size", v)
+        self.app.apply_text_settings()
+
+    def set_dyslexic(self):
+        self._bool("dyslexic_font", self.dys)
+        self.app.apply_text_settings()
+
+    def refresh_ai(self):
+        def done(st):
+            if st["running"]:
+                models = st["models"] or [self.core.ai.model]
+                self.model_menu.configure(values=models)
+                self.model_menu.set(self.core.ai.model)
+                loaded = ", ".join(st["loaded"]) or "none (loads on first use)"
+                ok = "✔" if st["model_installed"] else "⚠ not installed —"
+                self.ai_status.configure(text=f"🟢 Ollama is running on localhost.\n{ok} {self.core.ai.model}"
+                                              f"\nLoaded in memory: {loaded}")
+            else:
+                self.ai_status.configure(text="⚪ Ollama isn't running. Everything still works: quizzes use saved "
+                                              "questions and new ones come from the offline generator. Start the "
+                                              "Ollama app to use the AI.")
+        self.app.workers.submit(lambda: self.core.ai.status(max_age=0), on_done=done)
+
+    def set_model(self, m):
+        self.core.ai.model = m
+        self.core.ai.invalidate()
+        self.core.repo.set_setting("model", m)
+        self.app.toast.show(f"Using {m} for new summaries and questions.", "ok")
+
+    def set_low(self):
+        self._bool("low_spec", self.low)
+        self.app._status_loop_once = True
+
+    def unload(self):
+        self.app.workers.submit(self.core.ai.unload, on_done=lambda _r: self.app.toast.show("AI memory freed."))
+
+    def set_voice(self, name):
+        key = next(k for k, v in config.VOICES.items() if v == name)
+        self.core.tts.voice = key
+        self.core.repo.set_setting("voice", key)
+
+    def _speed_label(self):
+        self.speed_l.configure(text=f"Speed {self.core.tts.speed:.2f}×")
+
+    def set_speed(self, v):
+        v = round(float(v) * 20) / 20
+        self.core.tts.speed = v
+        self.core.repo.set_setting("speed", v)
+        self._speed_label()
+
+    def clear_audio(self):
+        self.core.tts.clear_cache()
+        self.on_show()
+
+    def rename_tree(self):
+        n = ask_text(self, "Rename tree", "New name for your tree:", self.core.economy.state().name)
+        if n and n.strip():
+            self.core.repo.rename_tree(n.strip()[:40])
+            self.app.refresh_status()
+
+    def rename_me(self):
+        n = ask_text(self, "Display name", "Name shown to classmates nearby:", self.app.setting("display_name", ""))
+        if n and n.strip():
+            self.core.repo.set_setting("display_name", n.strip()[:40])
+            if self.core.network.server:
+                self.core.network.refresh_advert()
+
+    def start_holiday(self):
+        days = int(self.holiday_menu.get().split()[0])
+        self.core.economy.set_holiday(days)
+        self.app.toast.show(f"Holiday mode on for {days} days — your tree won't get thirsty.", "ok")
+
+    def end_holiday(self):
+        self.core.economy.set_holiday(0)
+        self.app.toast.show("Holiday mode off.")
+
+    def ff(self, d):
+        self.core.economy.fast_forward(d)
+        self.app.refresh_status()
+        self.app.toast.show(f"Jumped {d} day(s) ahead.")
+
+    def reset_clock(self):
+        self.core.economy.reset_clock()
+        self.app.refresh_status()
+
+    def open_folder(self):
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([opener, str(config.DATA_DIR)])
+
+    def export_backup(self):
+        path = ctk.filedialog.asksaveasfilename(defaultextension=".wwwbackup",
+                                                filetypes=[("Wood Wide Web backup", "*.wwwbackup")],
+                                                initialfile="WoodWideWeb backup.wwwbackup")
+        if path:
+            self.app.run("backup", self.core.profile.export_backup, path,
+                         on_done=lambda p: self.app.toast.show(f"Backup saved to {p}", "ok"))
+
+    def import_backup(self):
+        path = ctk.filedialog.askopenfilename(filetypes=[("Wood Wide Web backup", "*.wwwbackup")])
+        if not path:
+            return
+        try:
+            ProfileService.check_backup(path)
+        except FriendlyError as exc:
+            self.app.toast.show(str(exc), "error")
+            return
+        if not confirm(self, "Restore backup?", "This replaces everything on this device with the backup, then "
+                                                "restarts the app.", ok="Restore", danger=True):
+            return
+        self.app.core.close()
+        try:
+            ProfileService.restore_backup_file(path)
+        finally:
+            self.app.restart()
+
+    def delete_all(self):
+        if not confirm(self, "Delete all your data?", "This permanently removes your decks, questions, tree, acorns, "
+                                                       "settings and cached audio from this device. It can't be "
+                                                       "undone. (Export a backup first if you might want it back.)",
+                       ok="Delete everything", danger=True):
+            return
+        self.app.core.close()
+        ProfileService.delete_all_data()
+        self.app.restart()

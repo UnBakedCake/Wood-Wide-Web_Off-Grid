@@ -1,0 +1,330 @@
+"""End-to-end tests of the services without the UI or Ollama (the AI-free path, SET-02)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+
+@pytest.fixture()
+def core(tmp_path, monkeypatch):
+    monkeypatch.setenv("WWW_DATA_DIR", str(tmp_path / "data"))
+    import importlib
+    import www.config as cfg
+    importlib.reload(cfg)
+    for mod in list(sys.modules):
+        if mod.startswith("www.") and mod != "www.config":
+            del sys.modules[mod]
+    from www.services import Core
+    c = Core()
+    c.ai.status = lambda max_age=5.0: {"running": False, "models": [], "loaded": [], "model": "x",
+                                       "model_installed": False}
+    c.economy.plant("Oakley", "Tester", seed=42)
+    yield c
+    c.close()
+
+
+@pytest.fixture()
+def files(tmp_path):
+    from fixtures import make_docx, make_pdf, make_pptx
+    return {"pptx": make_pptx(tmp_path / "Photosynthesis_lecture.pptx"),
+            "pdf": make_pdf(tmp_path / "photo.pdf"),
+            "docx": make_docx(tmp_path / "notes.docx"),
+            "scanned": make_pdf(tmp_path / "scan.pdf", pages=[[]])}
+
+
+def test_import_pptx_with_notes_and_slide_numbers(core, files):
+    t = time.perf_counter()
+    r = core.importer.import_file(files["pptx"], subject="Biology")
+    assert time.perf_counter() - t < 5  # NFR-06
+    chunks = core.repo.get_chunks(r.deck_id)
+    assert chunks[1]["slide_or_page"] == "Slide 2"
+    assert "by-product" in chunks[1]["notes"]  # speaker notes (IMP-04)
+    deck = core.repo.get_deck(r.deck_id)
+    assert deck["title"] == "Photosynthesis lecture" and deck["subject"] == "Biology"  # IMP-06
+
+
+def test_reimport_updates_not_duplicates(core, files):
+    a = core.importer.import_file(files["pptx"])
+    b = core.importer.import_file(files["pptx"])
+    assert a.deck_id == b.deck_id and b.status == "updated"  # IMP-08
+    assert len(core.repo.list_decks()) == 1
+
+
+def test_pdf_and_docx(core, files):
+    p = core.importer.import_file(files["pdf"])
+    assert core.repo.get_chunks(p.deck_id)[0]["slide_or_page"] == "Page 1"
+    d = core.importer.import_file(files["docx"])
+    assert any(c["slide_or_page"].startswith("Section: Chlorophyll") for c in core.repo.get_chunks(d.deck_id))
+
+
+def test_scanned_pdf_message(core, files):
+    from www.workers import FriendlyError
+    with pytest.raises(FriendlyError, match="scanned"):  # IMP-13
+        core.importer.import_file(files["scanned"])
+
+
+def test_chunk_windows_limits():
+    from www.services.importer import ChunkIn, model_windows, split_long
+    long = [ChunkIn("Page 1", "word " * 2500)]
+    parts = split_long(long)
+    assert all(len(p.text.split()) <= 1000 for p in parts)  # IMP-07
+    ws = model_windows([{"slide_or_page": f"Slide {i}", "text": "w " * 300, "notes": ""} for i in range(10)])
+    assert all(w["words"] <= 1000 for w in ws)
+
+
+def test_fallback_summary_terms_questions(core, files):
+    r = core.importer.import_file(files["pptx"])
+    s = core.study.deck_summary(r.deck_id, "short")
+    assert s["engine"] == "fallback" and s["text"].count("•") == 5
+    assert "[Slide" in s["text"]  # SUM-08
+    assert core.study.deck_summary(r.deck_id, "short")["cached"]  # SUM-05
+    terms = core.study.key_terms(r.deck_id)
+    assert len(terms) >= 4
+    res = core.study.generate_questions(r.deck_id, 10)
+    qs = core.repo.list_questions(r.deck_id)
+    assert res["count"] == len(qs) >= 5
+    for q in qs:
+        assert len(q["options"]) == 4 and 0 <= q["correct_index"] <= 3 and q["explanation"]  # QGN-02
+    stems = [q["stem"] for q in qs]
+    from www.services.textkit import is_near_duplicate
+    assert not any(is_near_duplicate(a, b) for i, a in enumerate(stems) for b in stems[i + 1:])  # QGN-06
+
+
+def test_validation_rejects_bad_ai_output():
+    from www.services.textkit import validate_question
+    good = {"stem": "What is 2+2?", "options": ["1", "2", "3", "4"], "correct_index": 3, "explanation": "Maths."}
+    assert validate_question(good)
+    assert validate_question({**good, "options": ["1", "2", "3"]}) is None
+    assert validate_question({**good, "correct_index": 7}) is None
+    assert validate_question({**good, "options": ["1", "1", "3", "4"]}) is None
+    assert validate_question({**good, "explanation": ""}) is None
+    assert validate_question({**good, "correct_index": "D"})["correct_index"] == 3
+
+
+def test_ai_path_with_retries(core, files):
+    """QGN-03: bad JSON is retried; valid questions are kept."""
+    r = core.importer.import_file(files["pptx"])
+    calls = {"n": 0}
+
+    def fake_json(prompt, system="", temperature=0.4):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ValueError("bad json")
+        if calls["n"] == 2:
+            return {"questions": [{"stem": "broken"}]}
+        return {"questions": [
+            {"stem": f"Where does photosynthesis happen? ({calls['n']})",
+             "options": ["Chloroplasts", "Nucleus", "Ribosomes", "Cell wall"], "correct_index": 0,
+             "explanation": "Slide 2 says chloroplasts.", "source": "Slide 2", "difficulty": "easy"}]}
+
+    core.study.use_ai = lambda: True
+    core.ai.json = fake_json
+    res = core.study.generate_questions(r.deck_id, 3)
+    assert res["count"] == 3 and calls["n"] >= 3 and res["rejected"] >= 2
+
+
+def test_quiz_rewards_leitner_and_logging(core, files):
+    r = core.importer.import_file(files["pptx"], subject="Biology")
+    core.study.generate_questions(r.deck_id, 5)
+    s = core.quiz.start("deck", r.deck_id, n=5, seed=1)
+    orders = set()
+    t0 = time.perf_counter()
+    for i in range(s.total):
+        p = s.current
+        orders.add(tuple(p.order))
+        res = s.answer(p.correct_display)
+        assert res.correct
+        if s.has_next():
+            s.next()
+    assert (time.perf_counter() - t0) / s.total < 0.1  # NFR-09
+    summary = s.finish()
+    # 5 correct + 3 streak + 5 finish (ECO-01/02)
+    assert summary.acorns == 5 + 3 + 5 and core.repo.balance() == 13
+    assert summary.growth == 50 and core.repo.get_tree()["growth_points"] == 50
+    assert core.repo.db.scalar("SELECT COUNT(*) FROM answers") == 5  # QZ-10
+    assert all(q["leitner_box"] == 2 for q in core.repo.list_questions(r.deck_id)[:5])  # QZ-07
+    assert core.repo.subject_growth() == {"Biology": 50}
+
+
+def test_review_mistakes_mode(core, files):
+    r = core.importer.import_file(files["pptx"])
+    core.study.generate_questions(r.deck_id, 5)
+    s = core.quiz.start("deck", r.deck_id, n=2, seed=3)
+    wrong_id = s.current.question["id"]
+    s.answer((s.current.correct_display + 1) % 4)
+    s.next()
+    s.answer(s.current.correct_display)
+    s.finish()
+    rev = core.quiz.start("review", r.deck_id)
+    assert [q["id"] for q in rev.questions] == [wrong_id]  # QZ-08
+    assert rev.questions[0]["leitner_box"] == 1
+
+
+def test_shop_balance_never_negative(core):
+    from www.workers import FriendlyError
+    with pytest.raises(FriendlyError):
+        core.economy.buy("birdhouse")  # ECO-10
+    assert core.repo.balance() == 0
+    core.repo.finish_quiz([(30, "test")], 0)
+    core.economy.buy("birdhouse")
+    assert "birdhouse" in core.repo.equipped_items()
+    assert core.repo.balance() == 15
+    core.economy.equip("birdhouse", False)
+    assert "birdhouse" not in core.repo.equipped_items()  # ECO-08
+    with pytest.raises(FriendlyError, match="unlocks"):
+        core.economy.buy("owl")  # ECO-09
+    assert core.economy.rebuild_balance_check()["balance"] == core.repo.balance()  # ECO-11
+
+
+def test_water_drain_wilting_and_recovery(core):
+    from www.services.economy import health_state
+    core.repo.set_water(80, core.repo.now())
+    assert core.economy.state().health == "Healthy"
+    core.economy.fast_forward(1.5)  # HLT-08
+    assert 49 <= core.economy.state().water <= 51 and core.economy.state().health == "Thirsty"
+    core.economy.fast_forward(5)
+    st = core.economy.state()
+    assert st.water == 0 and st.health == "Dormant"
+    gp = st.growth_points
+    core.repo.finish_quiz([(20, "t")], 0)
+    core.economy.buy("water_rain")
+    st = core.economy.state()
+    assert st.health == "Healthy" and st.growth_points == gp  # HLT-06
+    assert [health_state(w) for w in (61, 60, 30, 29, 1, 0)] == \
+        ["Healthy", "Thirsty", "Thirsty", "Wilting", "Wilting", "Dormant"]
+
+
+def test_holiday_mode(core):
+    core.repo.set_water(80, core.repo.now())
+    core.economy.set_holiday(3)
+    core.economy.fast_forward(2)
+    assert core.economy.state().water == pytest.approx(80, abs=0.1)  # HLT-09
+    core.economy.fast_forward(2)
+    assert core.economy.state().water == pytest.approx(60, abs=0.5)
+
+
+def test_tree_deterministic_and_fast():
+    from www.tree.lsystem import build
+    from www.tree.render import Scene, render_png
+    a, b = build(7, 300), build(7, 300)
+    assert [(s.x2, s.y2) for s in a.segments] == [(s.x2, s.y2) for s in b.segments]  # TREE-07
+    c = build(8, 300)
+    assert [(s.x2, s.y2) for s in a.segments] != [(s.x2, s.y2) for s in c.segments]  # TREE-04
+    small, big = build(7, 50), build(7, 500)
+    assert len(big.segments) > len(small.segments)  # TREE-02
+    img = render_png(Scene(7, 800, "Healthy", 5, ["owl", "hat", "lanterns", "fairy_lights"]), 600)
+    assert img.size[0] == 600
+
+
+def test_tree_canvas_under_200ms():
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    from www.tree.render import Scene, render_to_canvas
+    cv = tk.Canvas(root, width=900, height=680)
+    times = []
+    for _ in range(3):
+        _, ms = render_to_canvas(cv, Scene(7, 2500, "Healthy", 5,
+                                           ["owl", "hat", "lanterns", "fairy_lights", "butterflies"]), 900, 680)
+        times.append(ms)
+    root.destroy()
+    assert min(times) < 200  # TREE-12
+
+
+def test_study_pack_roundtrip_json_and_png(core, files, tmp_path):
+    r = core.importer.import_file(files["pptx"])
+    core.study.deck_summary(r.deck_id, "short")
+    core.study.key_terms(r.deck_id)
+    core.study.generate_questions(r.deck_id, 5)
+    pack = core.packs.build(r.deck_id)
+    assert "source_file" not in pack  # NET-12
+    png = core.packs.save_png(pack, tmp_path / "tree.png")
+    loaded = core.packs.load_file(png)  # NET-13
+    assert loaded["deck"]["title"] == pack["deck"]["title"] and loaded["tree"]["seed"] == 42
+    new_id = core.packs.import_pack(loaded)
+    assert len(core.repo.list_questions(new_id)) == len(pack["questions"])
+    assert core.repo.get_deck(new_id)["shared_by"] == "Tester"
+
+
+def test_pack_validation_rejects_bad_input():
+    from www.services import studypack
+    with pytest.raises(studypack.PackError):
+        studypack.decode(b"x" * (5 * 1024 * 1024 + 1))  # NET-05
+    with pytest.raises(studypack.PackError):
+        studypack.decode(b'{"format": "something else"}')
+    with pytest.raises(studypack.PackError):
+        studypack.decode(json.dumps({"format": studypack.FORMAT, "version": 1, "sender": {"name": "x"},
+                                     "deck": {"title": "t"}, "questions": [{"stem": "no options"}]}).encode())
+
+
+def test_backup_and_delete(core, files, tmp_path):
+    from www import config
+    core.importer.import_file(files["pptx"])
+    out = core.profile.export_backup(tmp_path / "b")
+    assert out.suffix == ".wwwbackup" and core.profile.check_backup(out)["format"]
+    info = core.profile.data_info()
+    assert info["folder"] == str(config.DATA_DIR)
+    core.db.close()
+    core.profile.delete_all_data()
+    assert not config.DB_PATH.exists()
+    core.profile.restore_backup_file(out)
+    assert config.DB_PATH.exists()
+    from www.storage import Database, Repository
+    db = Database(config.DB_PATH)
+    assert len(Repository(db).list_decks()) == 1
+    db.close()
+    core.db = Database(":memory:")  # so the fixture can close cleanly
+
+
+def test_network_address_rules():
+    from www.services.network import is_local_address
+    assert is_local_address("192.168.1.5") and is_local_address("172.20.10.2") and is_local_address("169.254.1.1")
+    assert not is_local_address("8.8.8.8") and not is_local_address("1.1.1.1")  # NET-09
+
+
+def test_peer_server_offer_and_tree(core, files):
+    """Spin up the peer server on this machine and talk to it over loopback."""
+    import threading
+    from www.services import network as net
+    r = core.importer.import_file(files["pptx"])
+    core.study.generate_questions(r.deck_id, 5)
+    got = []
+    svc = net.NetworkService(core.repo, core.economy, core.packs, post=lambda cb: cb())
+    svc.on_incoming_pack = lambda pack, desc, addr: got.append(desc)
+    core.repo.set_setting("sharing", "1")
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), net._make_handler(svc))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        assert net.fetch_json("127.0.0.1", port, "/hello")["app"] == "woodwideweb"
+        tree = net.fetch_json("127.0.0.1", port, "/tree")
+        assert set(tree) == {"seed", "growth_points", "water", "health", "equipped", "name", "subject_growth"}
+        assert net.fetch_json("127.0.0.1", port, "/decks") == []
+        svc.set_offered(r.deck_id, True)
+        assert net.fetch_json("127.0.0.1", port, "/decks")[0]["id"] == r.deck_id
+        pack = core.packs.build(r.deck_id)
+        resp = net.post_json("127.0.0.1", port, "/offer", net.studypack.encode(pack))
+        assert "accept" in resp["message"] and got and got[0]["questions"] == 5  # NET-04
+        core.repo.set_setting("sharing", "0")
+        with pytest.raises(Exception):
+            net.fetch_json("127.0.0.1", port, "/hello")  # NET-06
+    finally:
+        srv.shutdown()
+
+
+def test_tts_sentence_split():
+    from www.services.tts import split_sentences
+    s = split_sentences("• First point. [Slide 2]\n• Second point! Third? ")
+    assert s == ["First point.", "Second point!", "Third?"]

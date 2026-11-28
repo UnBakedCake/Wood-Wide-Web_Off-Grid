@@ -1,0 +1,82 @@
+# 🌳 Wood Wide Web
+
+**A local-first study app that grows a tree.** Drop in your own lecture slides and get a summary, audio
+and multiple-choice quizzes, all made on your laptop with no internet. Right answers earn acorns that
+grow and decorate a tree drawn by code. Classmates on the same Wi-Fi can share study packs and see each
+other's trees, like the fungal networks that link real forests.
+
+Built at HackSheffield 11 for the **Off The Grid** theme.
+
+- **Local-first:** no cloud, no accounts, no server. Your notes, your AI model and your progress stay on your device.
+- **Wilderness:** study on a train, in a library dead zone or on a field trip with no signal.
+- **Privacy:** lecture notes and study data are never uploaded or sent to a third-party AI.
+
+## Quick start (macOS)
+
+```bash
+./setup.sh               # one-off, needs internet: packages, Ollama model, Piper voices, font
+.venv/bin/python main.py # then works with Wi-Fi off
+```
+
+`setup.sh` installs the Python packages into `.venv`, pulls `llama3.2:3b` into Ollama (set `MODEL=…` to
+pick another 3–4B model), downloads a UK and a US Piper voice, bundles the OpenDyslexic font and writes
+demo decks to `assets/demo_decks/`.
+
+The app still opens and works if Ollama is off, Piper is missing or there's no network: quizzes use saved
+questions, a no-AI generator writes new ones, and speech falls back to the macOS offline voice.
+
+## What it does
+
+| Area | Highlights |
+|---|---|
+| Import | .pptx (slide text **and** speaker notes), .pdf (per page), .docx (per heading); file picker, drag and drop, whole folders; re-imports update the deck; friendly message for scanned PDFs |
+| Summaries | Whole-deck summary streamed from the local model (short / medium / detailed), per-slide summaries, key terms; every bullet links back to its slide; export to Markdown |
+| Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), retried up to 2× on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
+| Quiz | Shuffled options, 1–4 / A–D / Enter shortcuts, feedback with icons + words + colour, Leitner spaced repetition, review-mistakes and mixed modes, read-aloud |
+| Audio | Piper TTS, sentence-by-sentence so it starts fast, cached .wav, play/pause/stop, 0.75–1.5× speed, UK/US voices, highlighted sentence, export to a .wav for your phone |
+| Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export |
+| Acorns & shop | Ledger-backed currency, streak and quiz bonuses, water, 20+ accessories / creatures / pots / palettes / backgrounds with slots and stage unlocks |
+| Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
+| Nearby | mDNS (`_woodwideweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
+| "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
+| Your data | One folder (`~/Library/Application Support/WoodWideWeb/`), one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
+| Accessibility | Text sizes, dyslexia-friendly font, light/dark, keyboard-only use, read-aloud for all study text, colour never the only signal |
+
+## Architecture
+
+One Python process: a CustomTkinter UI on the main thread and plain-Python services on worker threads.
+Workers hand results back through a queue polled with `after()`, so the UI never blocks.
+The UI never touches SQLite or the model directly.
+
+```
+main.py                 entry point
+setup.sh                one-off setup
+www/
+  ui/                   app shell, sidebar, theme, widgets, one file per screen
+  services/             importer, study (AI + fallback), ai (Ollama), quiz, economy,
+                        tts, network, studypack, profile, textkit
+  tree/                 lsystem.py (geometry), render.py (Tk + Pillow painters), accessories.py
+  storage/              db.py, schema.sql, repository.py (the only module with SQL)
+  workers.py            thread pool + result queue
+assets/                 fonts, demo decks
+tests/                  pytest suite + UI smoke test
+```
+
+The only network connections the app makes are to Ollama on `localhost:11434` and, when you switch
+sharing on, to peers on private/link-local addresses. No analytics, telemetry or update checks.
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest -q                        # services, tree, packs, peer server
+WWW_DATA_DIR=/tmp/www-smoke .venv/bin/python tests/smoke_ui.py   # drives the real window
+```
+
+## Demo tips
+
+- Peer-to-peer: use a phone hotspot (eduroam blocks device-to-device traffic). If discovery fails, use
+  *Connect by IP* with the address shown on the other laptop's Nearby screen.
+- *Tree → Demo time controls* fast-forwards the clock to show wilting; *Shop → Rain cloud* revives it.
+- Pre-generate questions before going on stage; quizzes never need the model.
+
+See [CREDITS.md](CREDITS.md) for the model, voice and font licences. Code is MIT licensed ([LICENSE](LICENSE)).
