@@ -310,7 +310,7 @@ class App(*_Base):
     def speak(self, text: str, on_sentence=None, on_done=None):
         tts = self.core.tts
         if tts.engine() == "none":
-            self.toast.show("No offline voice found. Run setup.sh to download the Piper voice.", "error")
+            self.toast.show("No offline voice found. Run the setup script to download the Piper voice.", "error")
             return
         post = self.workers.post
         tts.speak(text,
@@ -337,6 +337,10 @@ class App(*_Base):
     def restart(self):
         """Used after restoring a backup or deleting all data."""
         self.on_close(exit_process=False)
+        if sys.platform.startswith("win"):  # execv is unreliable on Windows: start a fresh process instead
+            import subprocess
+            subprocess.Popen([sys.executable] + sys.argv)
+            os._exit(0)
         os.execv(sys.executable, [sys.executable] + sys.argv)
 
     def on_close(self, exit_process=True):

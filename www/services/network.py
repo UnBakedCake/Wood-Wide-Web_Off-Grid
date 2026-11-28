@@ -7,6 +7,7 @@ import ipaddress
 import json
 import logging
 import socket
+import sys
 import threading
 import time
 import urllib.request
@@ -53,6 +54,8 @@ def _own_subnets() -> list:
     nets = []
     try:
         import subprocess
+        if sys.platform.startswith("win"):
+            raise OSError("no ifconfig on Windows")  # use the /16 fallback below
         out = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=2).stdout
         import re as _re
         for m in _re.finditer(r"inet (\d+\.\d+\.\d+\.\d+) netmask (0x[0-9a-f]+)", out):

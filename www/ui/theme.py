@@ -70,6 +70,15 @@ def register_bundled_fonts() -> list[str]:
                     found.append(f.name)
         except Exception as exc:  # noqa: BLE001
             log.info("Font registration failed: %s", exc)
+    elif sys.platform.startswith("win"):
+        try:
+            import ctypes
+            FR_PRIVATE = 0x10  # visible to this process only; nothing is installed system-wide
+            for f in files:
+                if ctypes.windll.gdi32.AddFontResourceExW(str(f), FR_PRIVATE, 0):
+                    found.append(f.name)
+        except Exception as exc:  # noqa: BLE001
+            log.info("Font registration failed: %s", exc)
     return found
 
 
@@ -86,7 +95,7 @@ def init_fonts(scale: float = 1.0, family: str | None = None) -> None:
     _state["scale"], _state["family"] = scale, family
     for name, size in BASE.items():
         weight = "bold" if name in ("h1", "h2", "h3", "big", "button") else "normal"
-        fam = family or ("Menlo" if name == "mono" else None)
+        fam = family or ((("Consolas" if sys.platform.startswith("win") else "Menlo")) if name == "mono" else None)
         kwargs = {"size": round(size * scale), "weight": weight}
         if fam:
             kwargs["family"] = fam

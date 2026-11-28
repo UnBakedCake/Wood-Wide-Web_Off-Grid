@@ -38,7 +38,7 @@ class SettingsScreen(ctk.CTkFrame):
                                                                                               pady=4)
         fam = T.dyslexic_family(self)
         Label(a, f"Uses {fam}" + ("" if fam.startswith("OpenDyslexic") else
-                                  " (run setup.sh to bundle OpenDyslexic)"), "small").pack(anchor="w", padx=16)
+                                  " (run the setup script to bundle OpenDyslexic)"), "small").pack(anchor="w", padx=16)
         self.seasons = ctk.BooleanVar(value=app.setting("seasons", "1") == "1")
         Switch(a, "Seasonal leaf colours", command=lambda: self._bool("seasons", self.seasons),
                variable=self.seasons).pack(anchor="w", padx=16, pady=(8, 4))
@@ -136,8 +136,9 @@ class SettingsScreen(ctk.CTkFrame):
                                    f"audio cache {info['audio']} · voices {info['voices']}")
         tts = self.core.tts.status()
         eng = {"piper": "✔ Piper is ready (fully offline).",
-               "say": "Piper voice not installed — using the macOS offline voice instead. Run setup.sh to add Piper.",
-               "none": "⚠ No offline voice found. Run setup.sh."}[tts["engine"]]
+               "say": "Piper voice not installed — using the macOS offline voice instead. Run setup to add Piper.",
+               "sapi": "Piper voice not installed — using the Windows offline voice instead. Run setup.ps1 to add Piper.",
+               "none": "⚠ No offline voice found. Run the setup script."}[tts["engine"]]
         inst = ", ".join(config.VOICES[v] for v in tts["installed_voices"]) or "none"
         self.voice_status.configure(text=f"{eng}\nInstalled Piper voices: {inst}")
         self.refresh_ai()
@@ -238,6 +239,10 @@ class SettingsScreen(ctk.CTkFrame):
         self.app.refresh_status()
 
     def open_folder(self):
+        if sys.platform.startswith("win"):
+            import os
+            os.startfile(str(config.DATA_DIR))  # type: ignore[attr-defined]
+            return
         opener = "open" if sys.platform == "darwin" else "xdg-open"
         subprocess.Popen([opener, str(config.DATA_DIR)])
 

@@ -11,7 +11,7 @@ Built at HackSheffield 11 for the **Off The Grid** theme.
 - **Wilderness:** study on a train, in a library dead zone or on a field trip with no signal.
 - **Privacy:** lecture notes and study data are never uploaded or sent to a third-party AI.
 
-## Quick start (macOS)
+## Install on macOS
 
 ```bash
 ./setup.sh               # one-off, needs internet: packages, Ollama model, Piper voices, font
@@ -23,7 +23,41 @@ pick another 3–4B model), downloads a UK and a US Piper voice, bundles the Ope
 demo decks to `assets/demo_decks/`.
 
 The app still opens and works if Ollama is off, Piper is missing or there's no network: quizzes use saved
-questions, a no-AI generator writes new ones, and speech falls back to the macOS offline voice.
+questions, a no-AI generator writes new ones, and speech falls back to the system's own offline voice.
+
+## Install on Windows 10 / 11
+
+1. **Install Python 3.10 or newer** from [python.org](https://www.python.org/downloads/windows/).
+   In the installer, tick **Add python.exe to PATH** and keep **tcl/tk and IDLE** selected (the app's
+   window needs Tkinter). The Microsoft Store Python also works.
+2. **Get the code**: `git clone` the repo, or download the ZIP from GitHub and extract it.
+3. **Run the setup script** (needs internet once). Open PowerShell in the project folder and run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\setup.ps1
+   ```
+
+   It creates `.venv`, installs the Python packages, installs Ollama with `winget` (or tells you where to
+   download it) and pulls `llama3.2:3b`. It also downloads the UK and US Piper voices and the OpenDyslexic
+   font, and writes demo decks to `assets\demo_decks\`. To use another model, set it first:
+   `$env:MODEL = "qwen2.5:3b"`.
+4. **Start the app** (works with Wi-Fi off from here on):
+
+   ```powershell
+   .\.venv\Scripts\python.exe main.py
+   ```
+
+Notes for Windows:
+- Your data lives in `%APPDATA%\WoodWideWeb\` (one SQLite file, audio cache and voices).
+- Ollama runs as a tray app after installing. If the top bar says *AI off*, open **Ollama** from the
+  Start menu. Everything else works without it.
+- Without the Piper voices, read-aloud uses the built-in Windows voice (SAPI), still offline.
+  Pause stops the current sentence, and Resume replays that sentence from its start.
+- The first time you turn on **Nearby**, Windows Firewall asks whether Python may use the network.
+  Allow it on **Private networks** so classmates can find you. Set your hotspot or Wi-Fi to *Private*
+  in Windows settings, because *Public* networks block discovery.
+- If PowerShell refuses to run scripts, the `-ExecutionPolicy Bypass` flag above applies to this one
+  run only and changes no system setting.
 
 ## What it does
 
@@ -39,7 +73,7 @@ questions, a no-AI generator writes new ones, and speech falls back to the macOS
 | Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
 | Nearby | mDNS (`_woodwideweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
 | "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
-| Your data | One folder (`~/Library/Application Support/WoodWideWeb/`), one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
+| Your data | One folder (`~/Library/Application Support/WoodWideWeb/` on macOS, `%APPDATA%\\WoodWideWeb\\` on Windows), one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
 | Accessibility | Text sizes, dyslexia-friendly font, light/dark, keyboard-only use, read-aloud for all study text, colour never the only signal |
 
 ## Architecture
@@ -50,7 +84,7 @@ The UI never touches SQLite or the model directly.
 
 ```
 main.py                 entry point
-setup.sh                one-off setup
+setup.sh / setup.ps1    one-off setup (macOS / Windows)
 www/
   ui/                   app shell, sidebar, theme, widgets, one file per screen
   services/             importer, study (AI + fallback), ai (Ollama), quiz, economy,

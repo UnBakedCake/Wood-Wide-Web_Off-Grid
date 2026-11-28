@@ -1,5 +1,6 @@
-"""Offline text-to-speech with Piper; falls back to macOS `say` (still offline) if Piper or a
-voice is missing. Audio is cached as .wav and played with afplay (TTS-*)."""
+"""Offline text-to-speech with Piper; falls back to the system's own offline voice (macOS `say`,
+Windows SAPI) if Piper or a voice is missing. Audio is cached as .wav and played with afplay on
+macOS, winsound on Windows, aplay on Linux (TTS-*)."""
 from __future__ import annotations
 
 import hashlib
@@ -19,6 +20,18 @@ from .. import config
 
 log = logging.getLogger(__name__)
 
+IS_WINDOWS = sys.platform.startswith("win")
+SAPI_CULTURES = {"en_GB-alba-medium": "en-GB", "en_US-lessac-medium": "en-US"}
+# Text is passed through an environment variable, never pasted into the script.
+SAPI_SCRIPT = (
+    "Add-Type -AssemblyName System.Speech;"
+    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+    "try { $s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]$env:WWW_CULTURE) } catch {};"
+    "$s.Rate = [int]$env:WWW_RATE;"
+    "$s.SetOutputToWaveFile($env:WWW_OUT);"
+    "$s.Speak($env:WWW_TEXT);"
+    "$s.Dispose()"
+)
 SAY_VOICES = {"en_GB-alba-medium": "Daniel", "en_US-lessac-medium": "Samantha"}
 
 
@@ -66,15 +79,23 @@ class TTSService:
     def say_available(self) -> bool:
         return sys.platform == "darwin" and shutil.which("say") is not None
 
+    def sapi_available(self) -> bool:
+        return IS_WINDOWS and shutil.which("powershell") is not None
+
     def player_available(self) -> bool:
-        return shutil.which("afplay") is not None or shutil.which("aplay") is not None
+        return IS_WINDOWS or shutil.which("afplay") is not None or shutil.which("aplay") is not None
+
+    def _fallback_engine(self) -> str:
+        if self.say_available():
+            return "say"
+        if self.sapi_available():
+            return "sapi"
+        return "none"
 
     def engine(self) -> str:
         if self.piper_available():
             return "piper"
-        if self.say_available():
-            return "say"
-        return "none"
+        return self._fallback_engine()
 
     def installed_voices(self) -> list[str]:
         return [v for v in config.VOICES if (self.voices_dir / f"{v}.onnx").exists()]
@@ -100,7 +121,7 @@ class TTSService:
         """Synthesise one sentence to a cached .wav (TTS-06)."""
         voice = voice or self.voice
         speed = max(0.75, min(1.5, speed or self.speed))  # TTS-04
-        engine = "piper" if self.piper_available(voice) else ("say" if self.say_available() else "none")
+        engine = "piper" if self.piper_available(voice) else self._fallback_engine()
         if engine == "none":
             raise RuntimeError("No offline voice is installed.")
         path = self._cache_path(text, voice, speed, engine)
@@ -113,6 +134,12 @@ class TTSService:
             v = self._load_piper(voice)
             with wave.open(str(tmp), "wb") as wf:
                 v.synthesize_wav(text, wf, syn_config=SynthesisConfig(length_scale=1.0 / speed))
+        elif engine == "sapi":
+            env = dict(os.environ, WWW_TEXT=text, WWW_OUT=str(tmp), WWW_CULTURE=SAPI_CULTURES.get(voice, "en-GB"),
+                       WWW_RATE=str(round((speed - 1.0) * 8)))
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", SAPI_SCRIPT],
+                           env=env, check=True, capture_output=True, timeout=60,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
             rate = int(185 * speed)
             subprocess.run(
@@ -158,7 +185,7 @@ class TTSService:
                         return
                     if ready[i] is None:
                         if i == 0 and on_error:
-                            on_error("Speech isn't available. Run setup.sh to install the Piper voice.")
+                            on_error("Speech isn't available. Run the setup script to install the Piper voice.")
                             return
                         continue
                     if on_sentence:
@@ -174,6 +201,9 @@ class TTSService:
         return sentences
 
     def _play_file(self, path: Path, stop: threading.Event) -> None:
+        if IS_WINDOWS:
+            self._play_windows(path, stop)
+            return
         player = shutil.which("afplay") or shutil.which("aplay")
         if not player:
             return
@@ -189,13 +219,43 @@ class TTSService:
                 pass
         self._proc = None
 
+    def _play_windows(self, path: Path, stop: threading.Event) -> None:
+        """winsound plays asynchronously; we wait for the clip's length. Pausing stops the clip and
+        resuming replays the current sentence from its start."""
+        import time
+        import winsound  # type: ignore[import-not-found]
+        with wave.open(str(path), "rb") as w:
+            length = w.getnframes() / float(w.getframerate())
+        while True:
+            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC)
+            end = time.monotonic() + length + 0.05
+            interrupted = False
+            while time.monotonic() < end:
+                if stop.is_set() or self._paused:
+                    winsound.PlaySound(None, 0)
+                    interrupted = True
+                    break
+                time.sleep(0.05)
+            if stop.is_set() or not interrupted:
+                return
+            while self._paused and not stop.is_set():  # wait out the pause, then replay
+                time.sleep(0.05)
+            if stop.is_set():
+                return
+
     def pause(self) -> None:  # TTS-03
+        if IS_WINDOWS:
+            self._paused = True
+            return
         p = self._proc
         if p and p.poll() is None and not self._paused:
             p.send_signal(signal.SIGSTOP)
             self._paused = True
 
     def resume(self) -> None:
+        if IS_WINDOWS:
+            self._paused = False
+            return
         p = self._proc
         if p and p.poll() is None and self._paused:
             p.send_signal(signal.SIGCONT)
@@ -212,7 +272,7 @@ class TTSService:
         self._stop.set()
         p = self._proc
         if p and p.poll() is None:
-            if self._paused:
+            if self._paused and hasattr(signal, "SIGCONT"):
                 try:
                     p.send_signal(signal.SIGCONT)
                 except ProcessLookupError:
