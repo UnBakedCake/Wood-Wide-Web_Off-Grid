@@ -15,7 +15,8 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
             ("Acorns", "You earn acorns for right answers, streaks and finished quizzes. Spend them in the Shop."),
             ("Demo controls", "The Demo arrow under the tree lets you fast-forward the app's clock to show the "
                               "tree getting thirsty, then reset it. Its test cheats add free acorns, grow the "
-                              "tree to its next stage, or shrink it back to a seed."),
+                              "tree to its next stage, wilt it, or shrink it back to a seed (decorations come "
+                              "off, but you keep them)."),
             ("Export", "Save a picture of your tree as a PNG to share."),
         ],
     ),

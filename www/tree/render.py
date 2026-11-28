@@ -206,7 +206,7 @@ def draw_scene(p: Painter, scene: Scene, geom: Optional[TreeGeometry] = None, t:
     if scene.show_ground:
         _ground(p, eq, scene)
     # roots peek out for older trees
-    if geom.age > 2.5:
+    if geom.age > 2.5 and not ("pot_terracotta" in eq and scene.show_ground):  # roots stay inside a pot
         rr = random.Random(f"{scene.seed}:roots")
         for i in range(4):
             dx = rr.uniform(14, 34) * geom.scale * (1 if i % 2 else -1)
@@ -275,10 +275,7 @@ def _ground(p: Painter, eq: set, scene: Scene) -> None:
     p.polygon([(-3000, GROUND_Y + 6), (250, GROUND_Y - 10), (520, GROUND_Y + 2), (780, GROUND_Y - 12),
                (W + 3000, GROUND_Y + 4), (W + 3000, GROUND_Y + 20), (-3000, GROUND_Y + 20)], mix(base, "#ffffff", 0.12))
     if "pot_terracotta" in eq:
-        p.polygon([(430, GROUND_Y - 40), (570, GROUND_Y - 40), (550, GROUND_Y + 40), (450, GROUND_Y + 40)],
-                  "#c1663b", "#8e4424", 2)
-        p.rect(420, GROUND_Y - 52, 580, GROUND_Y - 36, "#d57a4c", "#8e4424")
-        p.oval(500, GROUND_Y - 44, 70, 7, "#5b3a24")
+        _terracotta_pot(p, scene, base)
     elif "ground_moss" in eq:
         for i, dx in enumerate((-90, -60, -30, 30, 60, 90)):
             p.oval(500 + dx, GROUND_Y + 6 + (i % 2) * 4, 20, 13, "#8c8c84", "#6f6f68", 1)
@@ -295,6 +292,45 @@ def _ground(p: Painter, eq: set, scene: Scene) -> None:
         for _ in range(40):
             x = rng.uniform(380, 620)
             p.line(x, GROUND_Y + 4, x + rng.uniform(-5, 5), GROUND_Y - rng.uniform(6, 14), 2, "#4f7d2a")
+
+
+def _terracotta_pot(p: Painter, scene: Scene, ground: str) -> None:
+    """A clay pot in the foreground. Its soil is level with the tree's base (GROUND_Y), so the seed
+    sits on the soil and the trunk grows out of it; the pot body hangs below, in front of the meadow."""
+    cx, top = 500, GROUND_Y
+    clay, dark, light, line = "#c8693f", "#9c4a28", "#e08a5c", "#7a3a1e"
+    if scene.health in ("Wilting", "Dormant"):  # dry clay looks paler
+        clay, light = mix(clay, "#d9c2a8", 0.3), mix(light, "#e8d5bf", 0.3)
+    rim_w, foot_w, rim_h, body_bottom = 84, 58, 18, top + 96
+    # shadow on the grass
+    p.oval(cx + 6, body_bottom + 2, foot_w + 26, 9, mix(ground, "#000000", 0.28))
+    # body, tapering to the foot, with shade on the right and a highlight on the left
+    body = [(cx - rim_w + 8, top + rim_h - 2), (cx + rim_w - 8, top + rim_h - 2),
+            (cx + foot_w, body_bottom), (cx - foot_w, body_bottom)]
+    p.polygon(body, clay, line, 2)
+    p.polygon([(cx + rim_w * 0.42, top + rim_h - 2), (cx + rim_w - 9, top + rim_h - 2),
+               (cx + foot_w - 1, body_bottom - 1), (cx + foot_w * 0.48, body_bottom - 1)], dark)
+    p.polygon([(cx - rim_w + 16, top + rim_h), (cx - rim_w + 30, top + rim_h),
+               (cx - foot_w + 18, body_bottom - 4), (cx - foot_w + 8, body_bottom - 4)], mix(clay, light, 0.7))
+    # a raised band around the middle
+    band_y = top + rim_h + 30
+    w1 = rim_w - 8 - (rim_w - 8 - foot_w) * (30 / (body_bottom - top - rim_h))
+    p.polygon([(cx - w1, band_y), (cx + w1, band_y), (cx + w1 - 1.5, band_y + 8), (cx - w1 + 1.5, band_y + 8)],
+              mix(clay, dark, 0.45), line, 1)
+    # the lip: a rim with softly rounded corners, shaded to match the body, sitting just below the soil
+    r0, r1 = top + 2, top + rim_h
+    lip = [(cx - rim_w + 4, r0), (cx + rim_w - 4, r0), (cx + rim_w, r0 + 4), (cx + rim_w, r1 - 3),
+           (cx + rim_w - 3, r1), (cx - rim_w + 3, r1), (cx - rim_w, r1 - 3), (cx - rim_w, r0 + 4)]
+    p.polygon(lip, mix(clay, light, 0.35), line, 2)
+    p.polygon([(cx + rim_w * 0.42, r0 + 1), (cx + rim_w - 4, r0 + 1), (cx + rim_w - 1, r0 + 4),
+               (cx + rim_w - 1, r1 - 3), (cx + rim_w - 4, r1 - 1), (cx + rim_w * 0.42, r1 - 1)], mix(clay, dark, 0.55))
+    p.rect(cx - rim_w + 8, r0 + 3, cx - rim_w + 74, r0 + 6, light)  # light catching the lip
+    # soil, slightly domed, with a few crumbs; the trunk's base (GROUND_Y) lands on it
+    soil = "#4a2f1d" if scene.health not in ("Wilting", "Dormant") else "#6e5038"
+    p.oval(cx, top + 2, rim_w - 6, 8, soil, mix(soil, "#000000", 0.3), 1)
+    rng = random.Random(f"{scene.seed}:soil")
+    for _ in range(10):
+        p.oval(cx + rng.uniform(-60, 60), top + 2 + rng.uniform(-3, 3), 1.6, 1.2, mix(soil, "#ffffff", 0.25))
 
 
 def _foliage(p: Painter, scene: Scene, geom: TreeGeometry) -> None:

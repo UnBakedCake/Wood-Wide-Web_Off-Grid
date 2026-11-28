@@ -80,7 +80,10 @@ class HomeScreen(ctk.CTkFrame):
                           "Jump straight to the next stage: Seed → Sprout → Sapling → … → Ancient tree.")
         self.grow_b.pack(side="left", padx=2)
         tip(Btn(r3, "Back to seed", self.cheat_reset, "ghost", width=110),
-            "Shrink the tree back to a seed to watch it grow again. Acorns and items are kept.").pack(
+            "Shrink the tree back to a seed to watch it grow again. Decorations come off, but you keep "
+            "them and your acorns.").pack(side="left", padx=2)
+        tip(Btn(r3, "🥀 Wilt tree", self.cheat_wilt, "danger", width=120),
+            "Drain the water so the tree wilts now. Water it in the Shop, or answer questions, to revive it.").pack(
             side="left", padx=2)
 
     def toggle_demo(self):
@@ -146,9 +149,17 @@ class HomeScreen(ctk.CTkFrame):
         self.app.toast.show(f"Your tree is now a {stage}!", "ok")
 
     def cheat_reset(self):
-        self.app.core.economy.cheat_reset_growth()
+        removed = self.app.core.economy.cheat_reset_growth()
         self.refresh()
-        self.app.toast.show("Back to a seed. Acorns and items are kept.")
+        took = f" {removed} decoration{'s' if removed != 1 else ''} taken off — put them back on in the Shop." \
+            if removed else ""
+        self.app.toast.show(f"Back to a seed.{took} You keep your items and acorns.", "info", 5000)
+
+    def cheat_wilt(self):
+        health = self.app.core.economy.cheat_wilt()
+        self.refresh()
+        self.app.toast.show(f"Your tree is {health.lower()}. Water it in the Shop or answer questions to revive it.",
+                            "info", 5000)
 
     def reset_clock(self):
         self.app.core.economy.reset_clock()

@@ -222,9 +222,26 @@ class Economy:
         self.repo.demo_set_growth(gp + nxt[1])
         return nxt[0]
 
-    def cheat_reset_growth(self) -> None:
-        """Demo control: back to a seed, to watch it grow again. Acorns and items are kept."""
+    def cheat_reset_growth(self) -> int:
+        """Demo control: back to a seed, to watch it grow again. A seed has no branches, so every
+        accessory and creature comes off, and anything locked above Seed goes back to the free
+        starter. Everything stays owned. Returns how many items were taken off."""
         self.repo.demo_set_growth(0)
+        removed = 0
+        for item_id in self.repo.equipped_items():
+            item = self.repo.get_item(item_id)
+            if not item:
+                continue
+            if item["slot"] in ("branch", "ground", "sky") or item["unlock_stage"] > SEED:
+                self.equip(item_id, False)  # exclusive slots fall back to their free starter
+                removed += 1
+        return removed
+
+    def cheat_wilt(self) -> str:
+        """Demo control: drain the water so the tree wilts straight away. Returns the new health."""
+        self.apply_drain()
+        self.repo.set_water(15.0, self.repo.now())
+        return self.state().health
 
     def set_holiday(self, days: int) -> None:
         self.apply_drain()

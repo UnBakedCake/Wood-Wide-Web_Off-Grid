@@ -339,8 +339,16 @@ def test_demo_cheats(core):
     assert names == [n for n, _ in eco.STAGES[1:]]
     with pytest.raises(Exception):
         eco_.cheat_grow()  # already Ancient
-    eco_.cheat_reset_growth()
-    assert eco_.state().stage_name == "Seed" and core.repo.balance() == start + 1000
+    # dress the (Ancient) tree up, then go back to a seed: decorations come off but stay owned
+    for item in ("owl", "birdhouse", "butterflies", "pot_terracotta", "pal_silver", "bg_night"):
+        eco_.buy(item)
+    removed = eco_.cheat_reset_growth()
+    eq = set(core.repo.equipped_items())
+    assert eco_.state().stage_name == "Seed"
+    assert not eq & {"owl", "birdhouse", "butterflies", "pal_silver"}  # nothing hangs off a seed
+    assert {"pot_terracotta", "bg_night", "pal_forest"} <= eq  # pot, scenery and starter palette stay
+    assert removed == 4 and all(core.repo.owns(i) for i in ("owl", "pal_silver"))
+    assert eco_.cheat_wilt() == eco.WILTING
 
 
 def test_silent_classmate_is_dropped(core, monkeypatch):
