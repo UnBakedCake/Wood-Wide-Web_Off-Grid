@@ -8,6 +8,7 @@ from ..storage import Database, Repository
 from .ai import AIClient
 from .economy import Economy
 from .importer import Importer
+from .pages import PageImages
 from .profile import ProfileService
 from .quiz import QuizService
 from .study import StudyService
@@ -26,6 +27,7 @@ class Core:
         self.importer = Importer(self.repo)
         self.ai = AIClient(self.repo.get_setting("model", config.DEFAULT_MODEL))
         self.study = StudyService(self.repo, self.ai)
+        self.pages = PageImages(self.repo)
         self.quiz = QuizService(self.repo)
         self.tts = TTSService()
         self.tts.voice = self.repo.get_setting("voice", config.DEFAULT_VOICE)

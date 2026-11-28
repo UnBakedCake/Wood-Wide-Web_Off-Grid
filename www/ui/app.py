@@ -12,11 +12,12 @@ import customtkinter as ctk
 from .. import APP_NAME
 from ..services import Core
 from ..services import economy as eco
-from ..services.network import NetworkService, network_connected
+from ..services.network import NetworkService
 from ..tree.render import Scene
 from ..workers import Workers
 from . import theme as T
-from .widgets import Label, Toast, keyboardify
+from .help import SCREENS, TIPS, FirstVisitTip, show_help
+from .widgets import IconButton, Label, Toast, keyboardify, tip
 
 log = logging.getLogger(__name__)
 
@@ -116,26 +117,26 @@ class App(*_Base):
                 self.toast.show(str(exc), "error")
         self.core.network.on_incoming_pack = self._incoming_pack
         self.core.network.on_group_invite = self._group_invite
+        self.first_visit = FirstVisitTip(self)
         self.show("tree")
-        self.refresh_status()
         if self.setting("low_spec", "0") != "1" and self.setting("auto_start_ai", "1") == "1":
-            # start the local AI if it's installed but not running, then refresh the status badge
-            self.workers.submit(self.core.ai.ensure_running, on_done=lambda ok: ok and self._status_loop(once=True))
-        self._status_loop()
+            # start the local AI if it's installed but not running, so it's ready when needed
+            self.workers.submit(self.core.ai.ensure_running)
 
     def _build_sidebar(self):
         sb = ctk.CTkFrame(self, fg_color=T.SIDEBAR, corner_radius=0, width=200)
         sb.grid(row=0, column=0, rowspan=2, sticky="nsw")
         sb.grid_propagate(False)
-        ctk.CTkLabel(sb, text="🌳 Wood\nWide Web", font=T.font("h2"), text_color=T.ON_DARK,
-                     justify="left").pack(anchor="w", padx=18, pady=(22, 18))
+        Label(sb, "Wood\nWide Web", "h2", color=T.ON_DARK, icon="tree-deciduous").pack(anchor="w", padx=18,
+                                                                                       pady=(22, 18))
         self.nav_buttons = {}
         for i, (key, label) in enumerate(NAV, start=1):
-            b = ctk.CTkButton(sb, text=label, anchor="w", font=T.font("h3"), fg_color="transparent",
+            b = IconButton(sb, text=label, anchor="w", font=T.font("h3"), fg_color="transparent",
                               hover_color=T.SIDEBAR_HOVER, text_color=T.ON_DARK, corner_radius=8,
                               height=max(38, T.px(40)), border_color=T.FOCUS, border_width=0,
                               command=lambda k=key: self.show(k))
             b.pack(fill="x", padx=10, pady=2)
+            tip(b, SCREENS[key][1])
             self.nav_buttons[key] = b
         mod = "⌘" if sys.platform == "darwin" else "Ctrl+"
         ctk.CTkLabel(sb, text=f"Shortcuts: {mod}1–{mod}7 switch\nscreens · {mod}O import",
@@ -144,22 +145,46 @@ class App(*_Base):
         keyboardify(sb)
 
     def _build_topbar(self):
-        top = ctk.CTkFrame(self, fg_color=T.SURFACE, corner_radius=0, height=58, border_width=0)
+        """The header: which screen you're on and what it's for, then your tree's acorns, water and
+        health as chips, and a help button. Larger text and padding than the screens below it."""
+        top = ctk.CTkFrame(self, fg_color=T.SURFACE, corner_radius=0, height=T.px(84))
         top.grid(row=0, column=1, sticky="ew")
         top.grid_propagate(False)
-        self.top_acorns = Label(top, "🌰 0 acorns", "h3")
-        self.top_acorns.pack(side="left", padx=(20, 14))
-        self.top_water = Label(top, "💧 Water 0/100", "body")
-        self.top_water.pack(side="left", padx=8)
-        self.top_health = Label(top, "", "body")
-        self.top_health.pack(side="left", padx=8)
-        self.top_job = Label(top, "", "small")
-        self.top_job.pack(side="left", padx=12)
+        titles = ctk.CTkFrame(top, fg_color="transparent")
+        titles.pack(side="left", padx=(24, 12), fill="y")
+        self.top_title = Label(titles, "", "h2")
+        self.top_title.pack(anchor="w", pady=(T.px(14), 0))
+        self.top_subtitle = Label(titles, "", "body", color=T.MUTED)
+        self.top_subtitle.pack(anchor="w")
+
+        help_b = ctk.CTkButton(top, text="?", width=T.px(40), height=T.px(40), corner_radius=T.px(20),
+                               font=T.font("h2"), fg_color=T.SURFACE_2, hover_color=T.BORDER, text_color=T.TEXT,
+                               command=lambda: show_help(self, self.current or "tree"))
+        help_b.pack(side="right", padx=(8, 22))
+        tip(help_b, TIPS["help"])
+        self.top_health = self._chip(top, TIPS["health"])
+        self.top_water = self._chip(top, TIPS["water"], "droplet", T.WATER)
+        self.top_water_bar = ctk.CTkProgressBar(self.top_water.master, width=T.px(70), height=T.px(8),
+                                                progress_color=T.WATER, fg_color=T.BORDER)
+        self.top_water_bar.pack(side="left", padx=(0, 14))
+        self.top_acorns = self._chip(top, TIPS["acorns"], "nut", T.BROWN)
+
         self.top_job_bar = ctk.CTkProgressBar(top, width=120, progress_color=T.PRIMARY, fg_color=T.SURFACE_2)
-        self.top_offline = Label(top, "", "small")
-        self.top_offline.pack(side="right", padx=(8, 20))
-        self.top_ai = Label(top, "AI: checking…", "small")
-        self.top_ai.pack(side="right", padx=8)
+        self.top_job = Label(top, "", "body")
+        self.top_job.pack(side="right", padx=12)
+        line = ctk.CTkFrame(top, fg_color=T.BORDER, height=2, corner_radius=0)
+        line.place(relx=0, rely=1.0, relwidth=1, anchor="sw")
+        line.lift()
+
+    def _chip(self, top, hint: str, icon=None, icon_color=None) -> ctk.CTkLabel:
+        """A rounded status chip in the header, with a hover explanation."""
+        chip = ctk.CTkFrame(top, fg_color=T.SURFACE_2, corner_radius=T.px(20), height=T.px(42))
+        chip.pack(side="right", padx=5)
+        label = Label(chip, "", "h3", icon=icon, icon_color=icon_color)
+        label.pack(side="left", padx=14, pady=T.px(8))
+        tip(chip, hint)
+        tip(label, hint)
+        return label
 
     def show(self, key: str):
         if key not in dict(NAV):
@@ -172,6 +197,10 @@ class App(*_Base):
             b.configure(fg_color=T.SIDEBAR_ACTIVE if k == key else "transparent")
         self.screens[key].tkraise()
         self.current = key
+        title, subtitle, _tip, _features = SCREENS[key]
+        self.top_title.configure(text=title)
+        self.top_subtitle.configure(text=subtitle)
+        self.first_visit.maybe_show(key)
         on_show = getattr(self.screens[key], "on_show", None)
         if on_show:
             on_show()
@@ -219,41 +248,11 @@ class App(*_Base):
         if not hasattr(self, "top_acorns"):
             return
         st = self.core.economy.state()
-        self.top_acorns.configure(text=f"🌰 {st.balance} acorns")
-        self.top_water.configure(text=f"💧 Water {st.water:.0f}/100")
+        self.top_acorns.configure(text=str(st.balance))
+        self.top_water.configure(text=f"{st.water:.0f}")
+        self.top_water_bar.set(st.water / 100)
         self.top_health.configure(text=f"{eco.HEALTH_ICONS[st.health]} {st.health} · {st.stage_name}")
         return st
-
-    def _status_loop(self, once: bool = False):
-        """Light-weight check of AI and network every 20 s (SET-01, SET-03)."""
-        def check():
-            return self.core.ai.status(max_age=0), network_connected()
-
-        def done(res):
-            st, online = res
-            low = self.setting("low_spec", "0") == "1"
-            if low:
-                txt = "🧠 Low-spec mode: offline generator"
-            elif st["running"] and st["model_installed"]:
-                loaded = " (loaded)" if any(m.startswith(st["model"].split(":")[0]) for m in st["loaded"]) else ""
-                txt = f"🧠 AI ready: {st['model']}{loaded}"
-            elif st["running"]:
-                txt = f"🧠 AI on, but {st['model']} isn't installed"
-            else:
-                txt = "🧠 AI off — offline generator in use"
-            self.top_ai.configure(text=txt)
-            self.ai_status = st
-            self.top_offline.configure(
-                text=("✈ No internet needed · " + ("on a network" if online else "offline")))
-        # NFR-17: no background checks while the app sits unfocused
-        try:
-            focused = self.focus_displayof() is not None
-        except (KeyError, tk.TclError):
-            focused = True
-        if focused or once or not getattr(self, "ai_status", None):
-            self.workers.submit(check, on_done=done)
-        if not once:
-            self.after(20000, self._status_loop)
 
     def _poll(self):
         self.workers.drain()
@@ -307,7 +306,7 @@ class App(*_Base):
         more = f" (+{len(self.jobs) - 1} more)" if len(self.jobs) > 1 else ""
         self.top_job.configure(text=f"⏳ {j['msg']}{more}")
         if not self.top_job_bar.winfo_ismapped():
-            self.top_job_bar.pack(side="left", padx=4, after=self.top_job)
+            self.top_job_bar.pack(side="right", padx=4, before=self.top_job)
         self.top_job_bar.set(max(0.02, min(1.0, j["p"])))
 
     # -------------------------------------------------------------- speech

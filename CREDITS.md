@@ -1,6 +1,6 @@
 # Credits
 
-Wood Wide Web bundles no third-party models, voices or fonts in this repository; `setup.sh` downloads
+Apart from the Lucide icon font in `assets/icons/`, Wood Wide Web bundles no third-party models, voices or fonts in this repository; `setup.sh` downloads
 them once, from their official sources, under their own licences.
 
 | What | Source | Licence |
@@ -14,6 +14,8 @@ them once, from their official sources, under their own licences.
 | Dyslexia font | [OpenDyslexic](https://opendyslexic.org) by Abbie Gonzalez | SIL Open Font License 1.1 |
 | UI toolkit | [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) | MIT |
 | Documents | python-pptx (MIT), pypdf (BSD), python-docx (MIT) | |
+| PDF page pictures | [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) / PDFium | Apache-2.0 / BSD-3-Clause |
+| Icons | [Lucide](https://lucide.dev) (`assets/icons/lucide.ttf`, lucide-static 1.83.0) | ISC (see `assets/icons/LICENSE`) |
 | Discovery | [python-zeroconf](https://github.com/python-zeroconf/python-zeroconf) | LGPL-2.1 |
 | Images | Pillow | MIT-CMU (HPND) |
 | Drag and drop | tkinterdnd2 / tkdnd | MIT / BSD |

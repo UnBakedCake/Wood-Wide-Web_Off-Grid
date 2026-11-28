@@ -37,8 +37,7 @@ class LibraryScreen(ctk.CTkFrame):
         self.subject_filter = "All subjects"
 
         head = ctk.CTkFrame(self.list_view, fg_color="transparent")
-        head.pack(fill="x", padx=24, pady=(20, 6))
-        Label(head, "Library", "h1").pack(side="left")
+        head.pack(fill="x", padx=24, pady=(16, 6))
         Btn(head, "📄  Import file…", self.import_files).pack(side="right", padx=4)
         Btn(head, "📁  Import folder…", self.import_folder, "secondary").pack(side="right", padx=4)
         Btn(head, "🎁  Open study pack…", self.open_pack, "ghost").pack(side="right", padx=4)
@@ -89,14 +88,15 @@ class LibraryScreen(ctk.CTkFrame):
     def _deck_card(self, d):
         card = Card(self.scroll)
         card.grid_columnconfigure(0, weight=1)
-        icon = {"pptx": "📊", "pdf": "📕", "docx": "📝", "pack": "🎁"}.get(d["source_type"], "📄")
-        Label(card, f"{icon}  {d['title']}", "h3", wrap=560).grid(row=0, column=0, sticky="w", padx=18,
+        icon = {"pptx": "presentation", "pdf": "file-text", "docx": "file-pen", "pack": "package"}.get(
+            d["source_type"], "file-text")
+        Label(card, d["title"], "h3", wrap=560, icon=icon).grid(row=0, column=0, sticky="w", padx=18,
                                                                   pady=(14, 0))
         acc = f"{d['accuracy'] * 100:.0f}%" if d["accuracy"] is not None else "—"
-        meta = (f"🏷 {d['subject']}  ·  ❓ {d['question_count']} questions  ·  🎯 accuracy {acc}  ·  "
-                f"🕑 last studied {when(d['last_studied'])}  ·  added {when(d['created_at'])}")
+        meta = (f"{d['subject']}  ·  {d['question_count']} questions  ·  accuracy {acc}  ·  "
+                f"last studied {when(d['last_studied'])}  ·  added {when(d['created_at'])}")
         if d.get("shared_by"):
-            meta += f"  ·  🍄 from {d['shared_by']}"
+            meta += f"  ·  from {d['shared_by']}"
         Label(card, meta, "small", wrap=640).grid(row=1, column=0, sticky="w", padx=18, pady=(2, 14))
         btns = ctk.CTkFrame(card, fg_color="transparent")
         btns.grid(row=0, column=1, rowspan=2, padx=14)
@@ -208,7 +208,7 @@ class LibraryScreen(ctk.CTkFrame):
     # ---------------------------------------------------------- study packs
     def open_pack(self):
         path = ctk.filedialog.askopenfilename(
-            title="Open a study pack", filetypes=[("Study packs", "*.json *.png *.wwwpack"), ("All files", "*")])
+            title="Open a study pack", filetypes=[("Study packs (.www.json, .png)", "*.json *.png *.wwwpack"), ("All files", "*")])
         if path:
             self._open_pack_path(path)
 

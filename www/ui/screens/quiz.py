@@ -9,7 +9,7 @@ from ...services import economy as eco
 from ...workers import FriendlyError
 from .. import theme as T
 from ..treeview import TreeView
-from ..widgets import Btn, Card, Label, Option, Segmented, keyboardify, segmented_set
+from ..widgets import Btn, Card, Label, Option, Segmented, confirm, keyboardify, segmented_set
 
 KEYS = "ABCD"
 MODES = {"One deck": "deck", "Review mistakes": "review", "Mixed": "mixed"}
@@ -75,6 +75,7 @@ class QuizScreen(ctk.CTkFrame):
         super().__init__(master, fg_color=T.BG, corner_radius=0)
         self.app = app
         self.session = None
+        self._skip_prompt = False
         self.grid_columnconfigure(0, weight=3)
         self.grid_columnconfigure(1, weight=2)
         self.grid_rowconfigure(0, weight=1)
@@ -106,6 +107,57 @@ class QuizScreen(ctk.CTkFrame):
         self._refresh_tree()
         if self.view == "setup":
             self._refresh_setup()
+            self.after(150, self._prompt_if_no_questions)
+
+    # ------------------------------------------------- no questions yet
+    def _generating(self, deck_id) -> bool:
+        return f"questions-{deck_id}" in self.app.jobs
+
+    def _prompt_if_no_questions(self):
+        """Opening the quiz with nothing to answer: offer to write questions first."""
+        if self._skip_prompt or self.app.current != "quiz" or self.view != "setup":
+            self._skip_prompt = False
+            return
+        decks = self.app.core.repo.list_decks()
+        if any(d["question_count"] for d in decks) or any(self._generating(d["id"]) for d in decks):
+            return
+        if not decks:
+            if confirm(self, "Import a lecture first",
+                       "Quizzes are made from your lectures. Import a PowerPoint, PDF or Word file in the Library, "
+                       "then come back here.", ok="Go to Library", cancel="Not now"):
+                self.app.show("library")
+            return
+        self.offer_questions(max(decks, key=lambda d: d["id"])["id"])
+
+    def offer_questions(self, deck_id, n: int = 10) -> bool:
+        """Ask before writing questions for a deck that has none, then start the quiz when they're ready."""
+        if self._generating(deck_id):
+            self.app.toast.show("Questions for this deck are still being written — the quiz starts when they're "
+                                "ready.", "info")
+            return False
+        title = self.app.core.repo.get_deck(deck_id)["title"]
+        if not confirm(self, "Generate questions first?",
+                       f"“{title}” doesn't have any questions yet. Write {n} now? It runs on this laptop, and you "
+                       "can keep studying while it works — the quiz starts when they're ready.",
+                       ok="Generate questions", cancel="Not now"):
+            return False
+        post = self.app.workers.post
+
+        def progress(frac, msg):
+            post(lambda: self.winfo_exists() and self.view == "setup" and self.setup_info.configure(
+                text=f"✨ {msg}"))
+
+        def done(res):
+            self._refresh_setup()
+            if self.app.current == "quiz" and self.view == "setup":
+                self.start_for_deck(deck_id)
+            else:
+                self.app.toast.show(f"{res['count']} questions are ready for “{title}”. Open Quiz to start.", "ok")
+
+        self.setup_info.configure(text="✨ Writing questions…")
+        self.app.run(f"questions-{deck_id}", self.app.core.study.generate_questions, deck_id, n,
+                     progress=progress, on_done=done)
+        return True
 
     def _refresh_tree(self, animate_from=None):
         st = self.app.refresh_status()
@@ -122,7 +174,6 @@ class QuizScreen(ctk.CTkFrame):
     def _build_setup(self):
         v = ctk.CTkFrame(self.left, fg_color="transparent")
         self.views["setup"] = v
-        Label(v, "Quiz", "h1").pack(anchor="w")
         Label(v, "Questions are stored on your laptop, so quizzes are instant and work without the AI.",
               "small", wrap=620).pack(anchor="w", pady=(0, 12))
         c = Card(v)
@@ -150,8 +201,11 @@ class QuizScreen(ctk.CTkFrame):
     def _refresh_setup(self):
         mode = MODES[self.mode_seg.get() or "One deck"]
         repo = self.app.core.repo
-        decks = [d for d in repo.list_decks() if d["question_count"]]
+        all_decks = repo.list_decks()
+        decks = [d for d in all_decks if d["question_count"]]
         self._deck_map = {f"{d['title']} ({d['question_count']} q)": d["id"] for d in decks}
+        # decks without questions are listed too: picking one offers to write its questions
+        self._empty_decks = {f"{d['title']} (no questions yet)": d["id"] for d in all_decks if not d["question_count"]}
         if mode == "mixed":
             self.deck_label.configure(text="Subject:")
             vals = ["All decks"] + sorted({d["subject"] for d in decks})
@@ -160,17 +214,19 @@ class QuizScreen(ctk.CTkFrame):
             vals = ["All decks"] + list(self._deck_map)
         else:
             self.deck_label.configure(text="Deck:")
-            vals = list(self._deck_map) or ["No decks with questions yet"]
+            vals = list(self._deck_map) + list(self._empty_decks) or ["No decks yet — import one in the Library"]
         cur = self.deck_menu.get()
         self.deck_menu.configure(values=vals)
         self.deck_menu.set(cur if cur in vals else vals[0])
         mistakes = len(repo.mistake_question_ids())
         due = repo.db.scalar("SELECT COUNT(*) FROM questions WHERE flagged=0 AND due_at<=?", (repo.now(),), 0)
         self.setup_info.configure(text=(f"📅 {due} question(s) due for review (spaced repetition). "
-                                        f"🔁 {mistakes} previous mistake(s) to review.") if decks else
-                                  "No questions yet — open a deck in the Library and generate some.")
+                                        f"{mistakes} previous mistake(s) to review.") if decks else
+                                  "No questions yet. Pick a deck and press Start — you'll be offered to write "
+                                  "some first.")
 
     def start_for_deck(self, deck_id):
+        self._skip_prompt = True  # this deck gets its own prompt below if it has no questions
         segmented_set(self.mode_seg, "One deck")
         self._refresh_setup()
         for label, did in self._deck_map.items():
@@ -178,7 +234,7 @@ class QuizScreen(ctk.CTkFrame):
                 self.deck_menu.set(label)
                 self.start()
                 return
-        self.app.toast.show("This deck has no questions yet. Generate some in the Library first.", "info")
+        self.offer_questions(deck_id)
 
     def start(self):
         mode = MODES[self.mode_seg.get() or "One deck"]
@@ -186,8 +242,11 @@ class QuizScreen(ctk.CTkFrame):
         n = int(self.n_seg.get() or 5)
         try:
             if mode == "deck":
+                if choice in self._empty_decks:
+                    self.offer_questions(self._empty_decks[choice])
+                    return
                 if choice not in self._deck_map:
-                    raise FriendlyError("Pick a deck with questions first.")
+                    raise FriendlyError("Import a lecture in the Library first, then generate its questions.")
                 self.session = self.app.core.quiz.start("deck", self._deck_map[choice], n=n)
             elif mode == "review":
                 self.session = self.app.core.quiz.start("review", self._deck_map.get(choice), n=n)
@@ -239,9 +298,9 @@ class QuizScreen(ctk.CTkFrame):
         p = s.current
         q = p.question
         self.q_progress.configure(text=f"{s.title} · Question {s.index + 1} of {s.total}")
-        self.q_score.configure(text=f"✔ {s.correct_count} right · 🌰 +{s.acorns} · 🔥 streak {s.streak}")
+        self.q_score.configure(text=f"✔ {s.correct_count} right · +{s.acorns} acorns · streak {s.streak}")
         self.q_bar.set(s.index / max(1, s.total))
-        diff = {"easy": "🟢 Easy", "medium": "🟡 Medium", "hard": "🔴 Hard"}.get(q["difficulty"], "")
+        diff = q["difficulty"].capitalize()
         self.q_meta.configure(text=f"{diff} · Leitner box {q['leitner_box']}")
         self.q_stem.configure(text=q["stem"])
         for i, o in enumerate(self.opts):
@@ -260,8 +319,8 @@ class QuizScreen(ctk.CTkFrame):
         for j, o in enumerate(self.opts):
             o.show_result("correct" if j == res.correct_display else ("wrong" if j == i else "dim"))
         if res.correct:
-            extra = " 🔥 Streak bonus +3!" if res.streak_bonus else ""
-            self.fb_title.configure(text=f"✔ Correct!  +{res.acorns} 🌰{extra}", text_color=T.CORRECT_FG)
+            extra = " · streak bonus +3!" if res.streak_bonus else ""
+            self.fb_title.configure(text=f"✔ Correct!  +{res.acorns} acorns{extra}", text_color=T.CORRECT_FG)
             self.feedback.configure(fg_color=T.CORRECT_BG)
             self._refresh_tree(animate_from=before)
             self.after(300, lambda: self.tree.drop_acorns(res.acorns))
@@ -272,7 +331,7 @@ class QuizScreen(ctk.CTkFrame):
         self.fb_text.configure(text=res.explanation)
         self.fb_source.configure(text=f"📄 Source: {res.source_ref or 'unknown'} — view it")
         self.feedback.pack(fill="x", pady=8, after=self.opts[-1])
-        self.q_score.configure(text=f"✔ {s.correct_count} right · 🌰 +{s.acorns} · 🔥 streak {s.streak}")
+        self.q_score.configure(text=f"✔ {s.correct_count} right · +{s.acorns} acorns · streak {s.streak}")
         self.next_b.configure(state="normal", text="Next  ⏎" if s.has_next() else "Finish  ⏎")
         self.next_b._canvas.focus_set()
         keyboardify(self.feedback)
@@ -340,7 +399,7 @@ class QuizScreen(ctk.CTkFrame):
     def _build_end(self):
         v = ctk.CTkScrollableFrame(self.left, fg_color="transparent")
         self.views["end"] = v
-        Label(v, "Quiz complete 🎉", "h1").pack(anchor="w")
+        Label(v, "🎉 Quiz complete", "h1").pack(anchor="w")
         self.end_score = Label(v, "", "big")
         self.end_score.pack(anchor="w", pady=(6, 0))
         self.end_stats = Label(v, "", "body", wrap=620)
@@ -365,10 +424,10 @@ class QuizScreen(ctk.CTkFrame):
         self._show_view("end")
         pct = 100 * summary.correct / summary.total if summary.total else 0
         self.end_score.configure(text=f"{summary.correct} / {summary.total}  ({pct:.0f}%)")
-        stage = (f"🌱 Your tree grew from {summary.stage_before} to {summary.stage_after}!"
-                 if summary.stage_before != summary.stage_after else f"🌱 Your tree is a {summary.stage_after}.")
+        stage = (f"Your tree grew from {summary.stage_before} to {summary.stage_after}!"
+                 if summary.stage_before != summary.stage_after else f"Your tree is a {summary.stage_after}.")
         self.end_stats.configure(text=f"🌰 {summary.acorns} acorns earned (including bonuses)\n"
-                                      f"📈 +{summary.growth} growth points\n💧 +{summary.water_added:.0f} water from "
+                                      f"+{summary.growth} growth points  ·  +{summary.water_added:.0f} water from "
                                       f"studying\n{stage}")
         for w in self.end_wrong.winfo_children():
             w.destroy()

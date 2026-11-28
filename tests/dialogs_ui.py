@@ -98,6 +98,20 @@ def main():
     accept_pack_dialog(app, pack, app.core.packs.describe(pack), "Test sender")
     results["pack_dialog"] = True
 
+    # Quiz on a deck with no questions: you're asked to generate them, then the quiz starts
+    res3 = app.core.importer.import_file(make_pptx(tmp / "No questions yet.pptx"))
+    quiz = app.screen("quiz")
+    app.show("quiz")
+    answer_next_dialog(app, lambda d: d.close(True))
+    quiz.start_for_deck(res3.deck_id)
+    for _ in range(500):
+        if quiz.session is not None:
+            break
+        pump(app, 0.02)
+    results["quiz_prompt"] = quiz.session is not None and len(app.core.repo.list_questions(res3.deck_id)) > 0
+    quiz.end() if quiz.session else None
+    app.show("tree")
+
     # Escape closes a dialog
     answer_next_dialog(app, lambda d: d.event_generate("<Escape>"))
     results["escape"] = widgets.confirm(app, "Escape test", "Press Escape") is False
@@ -110,7 +124,7 @@ def main():
         print(errors[0])
         sys.exit(1)
     assert results == {"confirm": True, "ask_text": "Renamed deck", "info": True, "rename_applied": True,
-                       "delete_applied": True, "pack_dialog": True, "escape": True}, results
+                       "delete_applied": True, "pack_dialog": True, "quiz_prompt": True, "escape": True}, results
     print("Dialog test passed — no Tk errors")
 
 

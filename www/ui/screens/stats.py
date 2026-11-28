@@ -16,7 +16,6 @@ class StatsScreen(ctk.CTkFrame):
         self.app = app
         self.scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
         self.scroll.pack(fill="both", expand=True, padx=14, pady=10)
-        Label(self.scroll, "Stats", "h1").pack(anchor="w", padx=10, pady=(8, 8))
         self.tiles = ctk.CTkFrame(self.scroll, fg_color="transparent")
         self.tiles.pack(fill="x", padx=4)
         chart_card = Card(self.scroll)

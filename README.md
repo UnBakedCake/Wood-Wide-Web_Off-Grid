@@ -40,7 +40,7 @@ The AI features need the Ollama server running on this laptop. You normally don'
 - `setup.sh` registers Ollama as a login service (`brew services start ollama`), so it starts with your Mac.
 - If Ollama is installed but stopped, Wood Wide Web starts it in the background when it opens
   (turn this off in *Settings → Local AI*).
-- The top bar shows **🧠 AI ready: qwen2.5:7b** when it's working.
+- *Settings → Local AI* shows **🟢 Ollama is running** and the model when it's working.
 
 To start or stop it by hand:
 
@@ -82,7 +82,7 @@ Notes for Windows:
 - Your data lives in `%APPDATA%\WoodWideWeb\` (one SQLite file, audio cache and voices).
 - Ollama installs as a tray app that starts when you sign in. If it's stopped, Wood Wide Web starts it
   when it opens (turn this off in *Settings → Local AI*). You can also open **Ollama** from the Start menu.
-  The top bar shows **🧠 AI ready** when it's working; everything else works without it.
+  *Settings → Local AI* shows whether it's running; everything else works without it.
 - Without the Piper voices, read-aloud uses the built-in Windows voice (SAPI), still offline.
   Pause stops the current sentence, and Resume replays that sentence from its start.
 - The first time you turn on **Nearby**, Windows Firewall asks whether Python may use the network.
@@ -97,6 +97,8 @@ Notes for Windows:
 |---|---|
 | Import | .pptx (slide text **and** speaker notes), .pdf (per page), .docx (per heading); file picker, drag and drop, whole folders; re-imports update the deck; friendly message for scanned PDFs |
 | Summaries | Whole-deck summary streamed from the local model (short / medium / detailed), per-slide summaries, key terms; every bullet links back to its slide; export to Markdown |
+| Slides | PDF decks show the real pages (drawn on this laptop with PDFium, cached); PowerPoint and Word decks show each slide as a card with its title, bullets and speaker notes; summary, key terms and questions can each be made first, independently |
+| Look and feel | One Lucide line-icon set instead of emoji, a help (?) guide and first-visit tips on every screen, hover explanations |
 | Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), retried up to 2× on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
 | Quiz | Shuffled options, 1–4 / A–D / Enter shortcuts, feedback with icons + words + colour, Leitner spaced repetition, review-mistakes and mixed modes, read-aloud |
 | Audio | Piper TTS, sentence-by-sentence so it starts fast, cached .wav, play/pause/stop, 0.75–1.5× speed, UK/US voices, highlighted sentence, export to a .wav for your phone |
@@ -121,6 +123,7 @@ www/
   ui/                   app shell, sidebar, theme, widgets, one file per screen
   services/             importer     read .pptx / .pdf / .docx into slides
                         prep         clean slide text and group it for the model
+                        pages        pictures of PDF pages for the Slides tab
                         study        summaries, key terms, questions (AI first, offline fallback)
                         ai           the Ollama client
                         questions    question prompts, validation, wrong-answer checks
@@ -149,7 +152,7 @@ WWW_DATA_DIR=/tmp/www-dialogs .venv/bin/python tests/dialogs_ui.py  # opens and 
 
 - Peer-to-peer: use a phone hotspot (eduroam blocks device-to-device traffic). If discovery fails, use
   *Connect by IP* with the address shown on the other laptop's Nearby screen.
-- *Tree → Demo time controls* fast-forwards the clock to show wilting; *Shop → Rain cloud* revives it.
+- *Tree → ▲ Demo* (the arrow under the tree) fast-forwards the clock to show wilting; *Shop → Rain cloud* revives it.
 - Pre-generate questions before going on stage; quizzes never need the model.
 
 See [CREDITS.md](CREDITS.md) for the model, voice and font licences. Code is MIT licensed ([LICENSE](LICENSE)).

@@ -123,7 +123,7 @@ class ProfileService:
         Downloaded voice models are kept, as they are part of setup, not personal data."""
         for p in config.DATA_DIR.glob(config.DB_PATH.name + "*"):
             p.unlink(missing_ok=True)
-        for d in (config.AUDIO_CACHE, config.SOURCES_DIR):
+        for d in (config.AUDIO_CACHE, config.SOURCES_DIR, config.PAGE_CACHE):
             shutil.rmtree(d, ignore_errors=True)
         for p in config.DATA_DIR.glob("*.log"):
             p.unlink(missing_ok=True)

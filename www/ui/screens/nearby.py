@@ -26,12 +26,9 @@ class NearbyScreen(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=3)
         self.grid_rowconfigure(1, weight=1)
 
-        head = ctk.CTkFrame(self, fg_color="transparent")
-        head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=24, pady=(18, 6))
-        Label(head, "Nearby — the Wood Wide Web", "h1").pack(side="left")
 
         left = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        left.grid(row=1, column=0, sticky="nsew", padx=(14, 6), pady=(0, 16))
+        left.grid(row=1, column=0, sticky="nsew", padx=(14, 6), pady=16)
         c = Card(left)
         c.pack(fill="x", padx=6, pady=6)
         self.share_var = ctk.BooleanVar(value=self.net.sharing_enabled())
@@ -75,12 +72,12 @@ class NearbyScreen(ctk.CTkFrame):
         self.group_deck.pack(side="left", padx=4)
         Btn(r2, "Host", self.host_group, width=70).pack(side="left")
 
-        Btn(left, "🎁 Open a study pack file (.json / .png)…",
+        Btn(left, "🎁 Open a study pack file (.www.json / .png)…",
             lambda: (app.show("library"), app.screens["library"].open_pack()), "ghost").pack(fill="x", padx=8,
                                                                                             pady=8)
 
         right = ctk.CTkFrame(self, fg_color="transparent")
-        right.grid(row=1, column=1, sticky="nsew", padx=(6, 20), pady=(0, 16))
+        right.grid(row=1, column=1, sticky="nsew", padx=(6, 20), pady=16)
         top = ctk.CTkFrame(right, fg_color="transparent")
         top.pack(fill="x")
         Label(top, "🍄 The forest", "h3").pack(side="left")
@@ -108,7 +105,7 @@ class NearbyScreen(ctk.CTkFrame):
         if self.net.server:
             msg = f"🟢 Sharing on · your address: {self.net.ip}:{self.net.port}"
             if self.net.discovery_error:
-                msg += f"\n⚠ {self.net.discovery_error}"
+                msg += f"\nDiscovery problem: {self.net.discovery_error}"
             else:
                 msg += "\nLooking for classmates with mDNS (_woodwideweb._tcp)…"
         else:

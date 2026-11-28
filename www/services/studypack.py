@@ -151,6 +151,17 @@ def decode(raw: bytes) -> dict:
 
 
 # ----------------------------------------------------------- build/import
+def with_pack_ext(path: str | Path) -> Path:
+    """'Biology.json' or 'Biology' -> 'Biology.www.json', so packs are recognisable as Wood Wide Web's."""
+    path = Path(path)
+    name = path.name
+    if name.lower().endswith(config.PACK_EXT):
+        return path
+    if name.lower().endswith(".json"):
+        name = name[:-5]
+    return path.with_name(name + config.PACK_EXT)
+
+
 class StudyPacks:
     def __init__(self, repo: Repository, economy):
         self.repo = repo
@@ -223,7 +234,7 @@ class StudyPacks:
 
     # ---------------------------------------------------------------- files
     def save_json(self, pack: dict, path: str | Path) -> Path:
-        path = Path(path)
+        path = with_pack_ext(path)
         path.write_bytes(encode(pack))
         return path
 

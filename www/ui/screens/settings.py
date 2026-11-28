@@ -21,7 +21,6 @@ class SettingsScreen(ctk.CTkFrame):
         s = ctk.CTkScrollableFrame(self, fg_color="transparent")
         s.pack(fill="both", expand=True, padx=14, pady=10)
         s.grid_columnconfigure((0, 1), weight=1, uniform="s")
-        Label(s, "Settings", "h1").grid(row=0, column=0, sticky="w", padx=10, pady=(8, 6))
 
         self._appearance_card(s)
         self._ai_card(s)
@@ -201,7 +200,6 @@ class SettingsScreen(ctk.CTkFrame):
 
     def set_low(self):
         self._bool("low_spec", self.low)
-        self.app._status_loop_once = True
 
     def unload(self):
         self.app.workers.submit(self.core.ai.unload, on_done=lambda _r: self.app.toast.show("AI memory freed."))

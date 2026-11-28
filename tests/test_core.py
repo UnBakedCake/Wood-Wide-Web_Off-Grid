@@ -255,6 +255,10 @@ def test_study_pack_roundtrip_json_and_png(core, files, tmp_path):
     new_id = core.packs.import_pack(loaded)
     assert len(core.repo.list_questions(new_id)) == len(pack["questions"])
     assert core.repo.get_deck(new_id)["shared_by"] == "Tester"
+    saved = core.packs.save_json(pack, tmp_path / "Biology.json")  # packs are saved as .www.json
+    assert saved.name == "Biology.www.json"
+    assert core.packs.save_json(pack, tmp_path / "Biology.www.json").name == "Biology.www.json"
+    assert core.packs.load_file(saved)["deck"]["title"] == pack["deck"]["title"]
 
 
 def test_pack_validation_rejects_bad_input():
@@ -352,3 +356,18 @@ def test_wrong_ai_answer_is_caught():
                      "To produce ATP"]}
     assert not answer_supported(q, src)
     assert answer_supported({**q, "correct_index": 0}, src)
+
+
+def test_pdf_pages_render_and_cache(core, files, tmp_path):
+    """Slides tab: a PDF deck's pages are drawn once, cached, and still shown if the PDF moves."""
+    import shutil
+    pdf = shutil.copy(files["pdf"], tmp_path / "moving.pdf")
+    r = core.importer.import_file(pdf)
+    assert core.pages.status(r.deck_id) == "can_render"
+    paths = core.pages.render(r.deck_id)
+    assert paths and all(p.exists() and p.suffix == ".png" for p in paths.values())
+    Path(pdf).unlink()  # the original moves away: the cached pictures are still there
+    assert core.pages.status(r.deck_id) == "ready"
+    assert core.pages.render(r.deck_id).keys() == paths.keys()
+    pptx = core.importer.import_file(files["pptx"])
+    assert core.pages.status(pptx.deck_id) == "text_only"

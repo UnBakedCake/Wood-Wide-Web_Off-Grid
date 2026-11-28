@@ -24,7 +24,6 @@ class ShopScreen(ctk.CTkFrame):
         self.grid_rowconfigure(1, weight=1)
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.grid(row=0, column=0, columnspan=2, sticky="ew", padx=24, pady=(18, 6))
-        Label(head, "Shop", "h1").pack(side="left")
         self.bal = Label(head, "", "h2")
         self.bal.pack(side="right")
         self.list = ctk.CTkScrollableFrame(self, fg_color="transparent")
@@ -78,11 +77,11 @@ class ShopScreen(ctk.CTkFrame):
         if item["slot"] == "consumable":
             b = Btn(c, "Buy & water", lambda: self.buy(item), width=130)
             if balance < item["price"]:
-                b.configure(state="disabled", text=f"Need {item['price'] - balance} more 🌰")
+                b.configure(state="disabled", text=f"Need {item['price'] - balance} more acorns")
         elif not item["owned"]:
             b = Btn(c, "Buy", lambda: self.buy(item), width=130)
             if balance < item["price"]:
-                b.configure(state="disabled", text=f"Need {item['price'] - balance} more 🌰")
+                b.configure(state="disabled", text=f"Need {item['price'] - balance} more acorns")
         elif item["equipped"]:
             b = Btn(c, "✔ Equipped — remove", lambda: self.equip(item, False), "ghost", width=170)
         else:

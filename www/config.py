@@ -22,6 +22,7 @@ DB_PATH = DATA_DIR / "woodwideweb.sqlite3"
 AUDIO_CACHE = DATA_DIR / "audio_cache"
 VOICES_DIR = DATA_DIR / "voices"
 SOURCES_DIR = DATA_DIR / "sources"  # copies of received source files (NET-12)
+PAGE_CACHE = DATA_DIR / "page_cache"  # pictures of PDF pages for the Slides tab
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
@@ -34,6 +35,7 @@ OLLAMA_KEEP_ALIVE = "5m"  # NFR-17: model unloads after 5 minutes idle
 SERVICE_TYPE = "_woodwideweb._tcp.local."
 DEFAULT_PORT = 47474
 MAX_PACK_BYTES = 5 * 1024 * 1024  # NET-05
+PACK_EXT = ".www.json"  # study pack files; plain .json packs still open
 
 WATER_DRAIN_PER_DAY = 20.0  # HLT-02
 WATER_PER_ANSWER = 1.0  # HLT-03

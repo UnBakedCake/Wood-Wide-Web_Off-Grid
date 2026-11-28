@@ -6,6 +6,7 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
+from . import icons
 from . import theme as T
 
 
@@ -73,7 +74,61 @@ def keyboardify(root) -> None:
 
 
 # ------------------------------------------------------------------ basics
-def Btn(master, text, command=None, kind="primary", width=None, **kw) -> ctk.CTkButton:
+class _IconText:
+    """Mixin for CTkButton/CTkLabel: a leading emoji in the text ('✨ Summarise') is shown as the matching
+    line icon instead, on creation and on every later configure(text=...). The icon takes the text's
+    colour unless icon_color is given."""
+
+    def _init_icon(self, kw: dict, icon_name: Optional[str], icon_color) -> dict:
+        self._icon_color = icon_color
+        self._fixed_icon = icon_name  # an icon given by name stays when the text changes
+        self._auto_icon = False
+        name, kw["text"] = icons.split_icon(kw.get("text", ""))
+        self._set_icon(kw, icon_name or name, kw.get("text_color", T.TEXT), kw.get("font") or T.font("button"))
+        return kw
+
+    def _set_icon(self, kw: dict, name: Optional[str], text_colour, font) -> None:
+        img = icons.icon(name, icons.size_for(font), self._icon_color or text_colour) if name else None
+        if img is not None:
+            kw.setdefault("image", img)
+            kw.setdefault("compound", "left")
+        elif "image" not in kw and self._auto_icon:
+            kw["image"] = ""  # the new text has no icon: drop the old one ("" clears it in Tk)
+        self._auto_icon = img is not None
+
+    def _icon_args(self, kw: dict) -> dict:
+        if "text" in kw:
+            name, kw["text"] = icons.split_icon(kw["text"])
+            self._set_icon(kw, name or self._fixed_icon, kw.get("text_color") or self.cget("text_color"),
+                           kw.get("font") or self.cget("font"))
+        return kw
+
+
+class IconButton(_IconText, ctk.CTkButton):
+    def __init__(self, master, icon: Optional[str] = None, icon_color=None, **kw):
+        super().__init__(master, **self._init_icon(kw, icon, icon_color))
+
+    def configure(self, require_redraw=False, **kw):
+        return super().configure(require_redraw=require_redraw, **self._icon_args(kw))
+
+
+class IconLabel(_IconText, ctk.CTkLabel):
+    """Labels have no gap between image and text, so one is added when there's an icon."""
+
+    def __init__(self, master, icon: Optional[str] = None, icon_color=None, **kw):
+        super().__init__(master, **self._gap(self._init_icon(kw, icon, icon_color)))
+
+    def configure(self, require_redraw=False, **kw):
+        return super().configure(require_redraw=require_redraw, **self._gap(self._icon_args(kw)))
+
+    def _gap(self, kw):
+        if kw.get("text") and self._auto_icon:
+            kw["text"] = "  " + kw["text"].lstrip()
+        return kw
+
+
+def Btn(master, text, command=None, kind="primary", width=None, icon: Optional[str] = None,
+        **kw) -> ctk.CTkButton:
     colours = {
         "primary": (T.PRIMARY, T.PRIMARY_HOVER, T.ON_DARK),
         "secondary": (T.BROWN, T.BROWN_HOVER, T.ON_DARK),
@@ -86,16 +141,16 @@ def Btn(master, text, command=None, kind="primary", width=None, **kw) -> ctk.CTk
     if width:
         args["width"] = width
     args.update(kw)
-    return ctk.CTkButton(master, **args)
+    return IconButton(master, icon=icon, **args)
 
 
-def Label(master, text="", style="body", color=None, wrap=None, **kw) -> ctk.CTkLabel:
+def Label(master, text="", style="body", color=None, wrap=None, icon: Optional[str] = None, **kw) -> ctk.CTkLabel:
     args = dict(text=text, font=T.font(style), text_color=color or (T.MUTED if style == "small" else T.TEXT),
                 justify="left", anchor="w")
     if wrap:
         args["wraplength"] = T.px(wrap)
     args.update(kw)
-    return ctk.CTkLabel(master, **args)
+    return IconLabel(master, icon=icon, **args)
 
 
 def Card(master, **kw) -> ctk.CTkFrame:
@@ -244,6 +299,55 @@ def info(master, title: str, message: str) -> None:
     d.show()
 
 
+class Tooltip:
+    """A short explanation that appears when the pointer rests on a widget."""
+
+    def __init__(self, widget, text: str, delay: int = 450):
+        self.widget, self.text, self.delay = widget, text, delay
+        self.win = None
+        self._job = None
+        stack = [widget]
+        while stack:  # CustomTkinter widgets are built from several Tk widgets; bind them all
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            for seq, fn in (("<Enter>", self._schedule), ("<Leave>", self.hide), ("<ButtonPress>", self.hide)):
+                tk.Misc.bind(w, seq, fn, add="+")  # plain Tk bind: some CTk widgets refuse .bind()
+
+    def _schedule(self, _e=None):
+        self._cancel()
+        self._job = self.widget.after(self.delay, self.show)
+
+    def _cancel(self):
+        if self._job:
+            self.widget.after_cancel(self._job)
+            self._job = None
+
+    def show(self):
+        if self.win is not None or not self.widget.winfo_exists():
+            return
+        self.win = tk.Toplevel(self.widget)
+        self.win.wm_overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        bg, fg = T.resolve(T.SIDEBAR), T.ON_DARK
+        tk.Label(self.win, text=self.text, bg=bg, fg=fg, font=T.font("small"), justify="left",
+                 wraplength=T.px(300), padx=10, pady=6).pack()
+        x = self.widget.winfo_rootx()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.win.geometry(f"+{x}+{y}")
+
+    def hide(self, _e=None):
+        self._cancel()
+        if self.win is not None:
+            self.win.destroy()
+            self.win = None
+
+
+def tip(widget, text: str):
+    """Attach a hover explanation to a widget and return the widget, so it can be chained."""
+    Tooltip(widget, text)
+    return widget
+
+
 class Toast:
     """Friendly, non-blocking messages (UI-05). Never shows stack traces."""
 
@@ -260,8 +364,7 @@ class Toast:
             self.frame.destroy()
         self.frame = ctk.CTkFrame(self.root, fg_color=colours[0], corner_radius=12, border_width=1,
                                   border_color=T.BORDER)
-        ctk.CTkLabel(self.frame, text=f"{icon}  {text}", font=T.font("body"), text_color=colours[1],
-                     wraplength=T.px(520), justify="left").pack(padx=16, pady=10)
+        Label(self.frame, f"{icon}  {text}", "body", color=colours[1], wrap=520).pack(padx=16, pady=10)
         self.frame.place(relx=0.5, rely=1.0, y=-24, anchor="s")
         self.frame.lift()
         if self._after:
