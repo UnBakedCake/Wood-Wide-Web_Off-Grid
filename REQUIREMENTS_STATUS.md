@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Import | IMP-01–14 | ✅ | `services/importer.py`, `ui/screens/library.py` (drag-and-drop via tkinterdnd2, folder import, scanned-PDF message, hash re-import) |
 | Summaries | SUM-01–09 | ✅ (AI path 🟡 until Ollama is installed) | `services/study.py`, `ui/screens/deck.py` |
-| Questions | QGN-01–10 | ✅ (AI path 🟡) | `services/study.py`, `services/textkit.py` (validation, dedupe, fallback) |
+| Questions | QGN-01–10 | ✅ (AI path 🟡) | `services/study.py`, `services/questions.py` (validation, dedupe), `services/offline.py` (fallback) |
 | Quiz | QZ-01–11 | ✅ | `services/quiz.py`, `ui/screens/quiz.py` |
 | Text-to-speech | TTS-01–09 | 🟡 Piper voices download in `setup.sh`; macOS `say` fallback works now | `services/tts.py` |
 | Tree | TREE-01–12 | ✅ (render ≈1–5 ms, limit 200 ms) | `tree/` |

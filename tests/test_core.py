@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -73,7 +72,8 @@ def test_scanned_pdf_message(core, files):
 
 
 def test_chunk_windows_limits():
-    from www.services.importer import ChunkIn, model_windows, split_long
+    from www.services.importer import ChunkIn, split_long
+    from www.services.prep import model_windows
     long = [ChunkIn("Page 1", "word " * 2500)]
     parts = split_long(long)
     assert all(len(p.text.split()) <= 1000 for p in parts)  # IMP-07
@@ -100,7 +100,7 @@ def test_fallback_summary_terms_questions(core, files):
 
 
 def test_validation_rejects_bad_ai_output():
-    from www.services.textkit import validate_question
+    from www.services.questions import validate_question
     good = {"stem": "What is 2+2?", "options": ["1", "2", "3", "4"], "correct_index": 3, "explanation": "Maths."}
     assert validate_question(good)
     assert validate_question({**good, "options": ["1", "2", "3"]}) is None
@@ -345,7 +345,7 @@ def test_offline_summary_covers_deck_and_regenerate_changes_it(core, files):
 
 def test_wrong_ai_answer_is_caught():
     """NFR-13: a model-marked answer its cited slide doesn't support is rejected."""
-    from www.services.textkit import answer_supported
+    from www.services.questions import answer_supported
     src = "Chlorophyll is a green pigment that absorbs red and blue light. Leaves look green."
     q = {"stem": "What is the role of chlorophyll?", "correct_index": 2,
          "options": ["To absorb red and blue light", "To reflect green light", "To split water molecules",

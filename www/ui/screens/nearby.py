@@ -8,7 +8,6 @@ import tkinter as tk
 import customtkinter as ctk
 
 from ...services import economy as eco
-from ...services.network import local_ip
 from ...tree.render import Scene, render_to_canvas
 from ...workers import FriendlyError
 from .. import theme as T
@@ -310,7 +309,6 @@ class NearbyScreen(ctk.CTkFrame):
                           t.get("subject_growth", {}), show_background=False, show_ground=False)
             tw, th = slot, sky_h * 1.0
             ox = i * slot
-            oy = sky_h - th * (640 / 760) - (th - th) / 2
             s = min(tw / 1000, th / 760)
             px = ox + (tw - 1000 * s) / 2
             py = sky_h - 640 * s

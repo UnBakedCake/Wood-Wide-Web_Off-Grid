@@ -114,7 +114,6 @@ class HomeScreen(ctk.CTkFrame):
             self.growth_l.configure(text="Fully grown — an Ancient tree!")
         sg = sorted(st.subject_growth.items(), key=lambda kv: -kv[1])
         if len(sg) > 1 and self.app.setting("subject_colours", "1") == "1":
-            from ...tree.render import SUBJECT_COLOURS
             self.subjects_l.configure(text="Branches by subject: " + ", ".join(
                 f"{s} ({p})" for s, p in sg[:6]))
         else:

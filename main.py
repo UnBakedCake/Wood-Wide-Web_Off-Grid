@@ -6,7 +6,7 @@ import sys
 
 
 def main() -> None:
-    from www import config
+    from www import config  
     config.ensure_dirs()
     logging.basicConfig(
         level=logging.INFO,

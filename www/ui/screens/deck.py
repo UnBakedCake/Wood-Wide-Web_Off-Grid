@@ -14,6 +14,27 @@ from ..widgets import (AudioBar, Btn, Card, Label, Option, Progress, Segmented, 
 
 TABS = ["Summary", "Key terms", "Slides", "Questions", "Share"]
 LENGTHS = {"Short": "short", "Medium": "medium", "Detailed": "detailed"}
+SOURCE_TYPES = {"pptx": "PowerPoint", "pdf": "PDF", "docx": "Word", "pack": "Study pack"}
+NO_PEERS = "No classmates found yet"
+
+
+def ask_save_path(ext: str, kind: str, name: str) -> str:
+    return ctk.filedialog.asksaveasfilename(defaultextension=ext, filetypes=[(kind, f"*{ext}")], initialfile=name)
+
+
+def highlight_sentence(tb, i: int, sentence: str) -> None:
+    """TTS-08: highlight the sentence being read aloud (i < 0 clears it)."""
+    tb.tag_remove("reading", "1.0", "end")
+    if i >= 0 and sentence:
+        idx = tb.search(sentence[:40], "1.0", "end")
+        if idx:
+            tb.tag_add("reading", idx, f"{idx}+{len(sentence)}c")
+            tb.see(idx)
+
+
+def accent_colour() -> str:
+    """Green text that stays readable in dark mode."""
+    return T.resolve(T.PRIMARY) if ctk.get_appearance_mode() == "Light" else "#9fdcae"
 
 
 class DeckView(ctk.CTkFrame):
@@ -30,7 +51,7 @@ class DeckView(ctk.CTkFrame):
         self.title_l = Label(head, self.deck["title"], "h1", wrap=620)
         self.title_l.pack(side="left", padx=14)
         Btn(head, "❓ Quiz this deck", self._quiz).pack(side="right")
-        src = {"pptx": "PowerPoint", "pdf": "PDF", "docx": "Word", "pack": "Study pack"}.get(self.deck["source_type"])
+        src = SOURCE_TYPES.get(self.deck["source_type"])
         Label(self, f"🏷 {self.deck['subject']}  ·  {src}: {self.deck['source_name'] or ''}", "small").pack(
             anchor="w", padx=28)
 
@@ -50,12 +71,12 @@ class DeckView(ctk.CTkFrame):
     def select(self, name):
         segmented_set(self.tabbar, name)
         if name not in self.tabs:
-            builder = {"Summary": self._build_summary, "Key terms": self._build_terms, "Slides": self._build_slides,
-                       "Questions": self._build_questions, "Share": self._build_share}[name]
+            build = {"Summary": self._build_summary, "Key terms": self._build_terms, "Slides": self._build_slides,
+                     "Questions": self._build_questions, "Share": self._build_share}[name]
             f = ctk.CTkFrame(self.body, fg_color="transparent")
             f.grid(row=0, column=0, sticky="nsew")
             self.tabs[name] = f
-            builder(f)
+            build(f)
             keyboardify(f)
         self.tabs[name].tkraise()
         self.current = name
@@ -89,13 +110,13 @@ class DeckView(ctk.CTkFrame):
         tb = self.sum_box._textbox
         tb.configure(spacing3=T.px(8), spacing1=T.px(2))  # breathing room between bullets
         tb.tag_configure("reading", background=T.resolve(T.SURFACE_2), underline=True)
-        tb.tag_configure("link", foreground=T.resolve(T.PRIMARY) if T.resolve(T.BG) != "#1B211D" else "#8fd19e",
-                         underline=True)
+        tb.tag_configure("link", foreground=accent_colour(), underline=True)
         tb.tag_bind("link", "<Enter>", lambda e: tb.configure(cursor="hand2"))
         tb.tag_bind("link", "<Leave>", lambda e: tb.configure(cursor=""))
         bottom = ctk.CTkFrame(f, fg_color="transparent")
         bottom.pack(fill="x")
-        self.sum_audio = AudioBar(bottom, self.app, self._summary_text, on_sentence=self._highlight,
+        self.sum_audio = AudioBar(bottom, self.app, self._summary_text,
+                                  on_sentence=lambda i, s: highlight_sentence(self.sum_box._textbox, i, s),
                                   label="Read summary")
         self.sum_audio.pack(side="left")
         self.jump = Option(bottom, ["Jump to source…"], command=self._jump, width=200)
@@ -113,20 +134,16 @@ class DeckView(ctk.CTkFrame):
         self.sum_box.configure(state="normal")
         self.sum_box.delete("1.0", "end")
         self.sum_box.insert("1.0", text)
-        refs = []
+        refs: dict[str, None] = {}  # ordered set
         if final:
             for m in REF_RE.finditer(text):  # SUM-08: bullets link back to their slide/page
-                start = f"1.0+{m.start()}c"
-                end = f"1.0+{m.end()}c"
-                tag = f"ref{m.start()}"
+                start, end, tag = f"1.0+{m.start()}c", f"1.0+{m.end()}c", f"ref{m.start()}"
+                labels = [r.strip() for r in m.group(1).split(",")]
                 tb.tag_add("link", start, end)
                 tb.tag_add(tag, start, end)
-                ref = m.group(1).split(",")[0].strip()
-                tb.tag_bind(tag, "<Button-1>", lambda e, r=ref: self.goto_slide(r))
-                for r in m.group(1).split(","):
-                    if r.strip() not in refs:
-                        refs.append(r.strip())
-        self.jump.configure(values=["Jump to source…"] + refs)
+                tb.tag_bind(tag, "<Button-1>", lambda e, r=labels[0]: self.goto_slide(r))
+                refs.update(dict.fromkeys(labels))
+        self.jump.configure(values=["Jump to source…", *refs])
         self.jump.set("Jump to source…")
         self.sum_box.configure(state="disabled")
 
@@ -171,14 +188,16 @@ class DeckView(ctk.CTkFrame):
                 return
             self._set_summary(res["text"])
             if res.get("ai_failed"):
-                self.sum_status.configure(text="⚠ The local AI got stuck on this lecture, so this summary was made by "
-                                               "the offline summariser. Try Regenerate to ask the AI again.")
-                return
-            self.sum_status.configure(text={"ai": "✔ Summary written by the local AI and saved.",
-                                            "fallback": ("✔ " + ("New version" if regenerate else "Summary") + " saved — key sentences picked "
-                                                         "from your slides by the offline summariser. Start Ollama "
-                                                         "for AI-written summaries.")}
-                                      .get(res["engine"], "✔ Saved summary."))
+                status = ("⚠ The local AI got stuck on this lecture, so this summary was made by the offline "
+                          "summariser. Try Regenerate to ask the AI again.")
+            elif res["engine"] == "ai":
+                status = "✔ Summary written by the local AI and saved."
+            elif res["engine"] == "fallback":
+                status = (f"✔ {'New version' if regenerate else 'Summary'} saved — key sentences picked from your "
+                          "slides by the offline summariser. Start Ollama for AI-written summaries.")
+            else:
+                status = "✔ Saved summary."
+            self.sum_status.configure(text=status)
 
         def fail(msg):
             self._streaming = None
@@ -195,18 +214,6 @@ class DeckView(ctk.CTkFrame):
         self.sum_box.configure(state="normal")
         self.sum_box.insert("end", tok)
         self.sum_box.see("end")
-
-    def _highlight(self, i, sentence):
-        """TTS-08: highlight the sentence being read."""
-        tb = self.sum_box._textbox
-        tb.tag_remove("reading", "1.0", "end")
-        if i < 0 or not sentence:
-            return
-        key = sentence[: min(40, len(sentence))]
-        idx = tb.search(key, "1.0", "end")
-        if idx:
-            tb.tag_add("reading", idx, f"{idx}+{len(sentence)}c")
-            tb.see(idx)
 
     def _jump(self, value):
         if value and not value.startswith("Jump"):
@@ -226,8 +233,7 @@ class DeckView(ctk.CTkFrame):
         if not text:
             self.app.toast.show("Make a summary first, then export it as audio.", "info")
             return
-        path = ctk.filedialog.asksaveasfilename(defaultextension=".wav", filetypes=[("WAV audio", "*.wav")],
-                                                initialfile=f"{self.deck['title']} summary.wav")
+        path = ask_save_path(".wav", "WAV audio", f"{self.deck['title']} summary.wav")
         if path:
             self.app.run("audio-export", self.core.tts.export, text, path, progress=True,
                          on_done=lambda p: self.app.toast.show(f"Audio saved to {p}", "ok"))
@@ -274,8 +280,7 @@ class DeckView(ctk.CTkFrame):
         tb = self.slides_box._textbox
         tb.tag_configure("head", font=T.font("h3"), spacing1=10)
         tb.tag_configure("notes", foreground=T.resolve(T.MUTED), lmargin1=18, lmargin2=18)
-        tb.tag_configure("part", foreground=T.resolve(T.PRIMARY) if ctk.get_appearance_mode() == "Light"
-                         else "#9fdcae", lmargin1=18, lmargin2=18)
+        tb.tag_configure("part", foreground=accent_colour(), lmargin1=18, lmargin2=18)
         tb.tag_configure("reading", background=T.resolve(T.SURFACE_2))
         row = ctk.CTkFrame(f, fg_color="transparent")
         row.pack(fill="x")
@@ -283,7 +288,8 @@ class DeckView(ctk.CTkFrame):
         self.slide_pick = Option(row, labels, width=220)
         self.slide_pick.pack(side="left")
         AudioBar(row, self.app, self._one_slide_text, label="Read this slide").pack(side="left", padx=8)
-        AudioBar(row, self.app, self._all_notes_text, on_sentence=self._slide_highlight,
+        AudioBar(row, self.app, self._all_notes_text,
+                 on_sentence=lambda i, s: highlight_sentence(self.slides_box._textbox, i, s),
                  label="Read all").pack(side="right")
         self._render_slides(self.core.repo.list_summaries(self.deck_id))
 
@@ -311,15 +317,6 @@ class DeckView(ctk.CTkFrame):
 
     def _all_notes_text(self):
         return "\n".join(f"{c['slide_or_page']}. {c['text']}\n{c['notes']}" for c in self.chunks)
-
-    def _slide_highlight(self, i, s):
-        tb = self.slides_box._textbox
-        tb.tag_remove("reading", "1.0", "end")
-        if i >= 0 and s:
-            idx = tb.search(s[:40], "1.0", "end")
-            if idx:
-                tb.tag_add("reading", idx, f"{idx}+{len(s)}c")
-                tb.see(idx)
 
     def goto_slide(self, label):
         self.select("Slides")
@@ -453,8 +450,7 @@ class DeckView(ctk.CTkFrame):
         n = self.core.repo.flagged_count(self.deck_id)
         if n and confirm(self, "Replace flagged questions?", f"Delete {n} flagged question(s) and write "
                                                              f"{n} new ones?", ok="Replace"):
-            segmented_set(self.count_seg, str(n)) if str(n) in ("5", "10", "20") else None
-            self.count_seg.set(str(n))
+            self.count_seg.set(str(n))  # may be a count that isn't one of the buttons
             self.gen_questions(replace_flagged=True)
 
     # ================================================================= Share
@@ -488,7 +484,7 @@ class DeckView(ctk.CTkFrame):
             anchor="w", padx=18, pady=8)
         row2 = ctk.CTkFrame(c2, fg_color="transparent")
         row2.pack(fill="x", padx=14, pady=(0, 14))
-        self.peer_pick = Option(row2, ["No classmates found yet"], width=260)
+        self.peer_pick = Option(row2, [NO_PEERS], width=260)
         self.peer_pick.pack(side="left", padx=4)
         Btn(row2, "🍄 Send to classmate", self.send_to_peer).pack(side="left", padx=4)
         Btn(row2, "↻", self._refresh_peers, "ghost", width=40).pack(side="left")
@@ -502,30 +498,29 @@ class DeckView(ctk.CTkFrame):
             return None
         return self.core.repo.get_setting(f"source_path:{self.deck_id}")
 
-    def save_json(self):
-        path = ctk.filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("Study pack", "*.json")],
-                                                initialfile=f"{self.deck['title']}.json")
+    def _save_pack(self, save, path, message, ms=4200):
         if path:
-            def work():
-                return self.core.packs.save_json(self.core.packs.build(self.deck_id, self._src()), path)
-            self.app.run("pack", work, on_done=lambda p: self.app.toast.show(f"Study pack saved to {p}", "ok"))
+            src = self._src()
+            self.app.run(f"pack-{save.__name__}", lambda: save(self.core.packs.build(self.deck_id, src), path),
+                         on_done=lambda p: self.app.toast.show(message.format(p), "ok", ms))
+
+    def save_json(self):
+        self._save_pack(self.core.packs.save_json,
+                        ask_save_path(".json", "Study pack", f"{self.deck['title']}.json"),
+                        "Study pack saved to {}")
 
     def save_png(self):
         """NET-13: the tree is the save file."""
-        path = ctk.filedialog.asksaveasfilename(defaultextension=".png", filetypes=[("PNG", "*.png")],
-                                                initialfile=f"{self.deck['title']} — tree.png")
-        if path:
-            def work():
-                return self.core.packs.save_png(self.core.packs.build(self.deck_id, self._src()), path)
-            self.app.run("pack-png", work, on_done=lambda p: self.app.toast.show(
-                f"Saved. Anyone with Wood Wide Web can open this picture to get the deck: {p}", "ok", 7000))
+        self._save_pack(self.core.packs.save_png,
+                        ask_save_path(".png", "PNG", f"{self.deck['title']} — tree.png"),
+                        "Saved. Anyone with Wood Wide Web can open this picture to get the deck: {}", 7000)
 
     def _offer(self):
         self.core.network.set_offered(self.deck_id, bool(self.offer_var.get()))
 
     def _refresh_peers(self):
         self.peers = self.core.network.peer_list()
-        names = [f"{p['name']} · {p['stage']} ({p['address']})" for p in self.peers] or ["No classmates found yet"]
+        names = [f"{p['name']} · {p['stage']} ({p['address']})" for p in self.peers] or [NO_PEERS]
         self.peer_pick.configure(values=names)
         self.peer_pick.set(names[0])
 

@@ -65,13 +65,17 @@ class TreeView(ctk.CTkFrame):
 
         step()
 
+    def _scene_scale(self) -> tuple[float, float, float]:
+        """(scale, x offset, y offset) from the 1000x760 scene to the canvas, as the tree is drawn."""
+        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+        s = min(w / 1000, h / 760)
+        return s, (w - 1000 * s) / 2, (h - 760 * s) / 2
+
     def drop_acorns(self, n: int = 1) -> None:
         """Acorns fall from the crown to the ground."""
         if self.geom is None:
             return
-        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
-        s = min(w / 1000, h / 760)
-        ox, oy = (w - 1000 * s) / 2, (h - 760 * s) / 2
+        s, ox, oy = self._scene_scale()
         x0, y0, x1, y1 = self.geom.crown
         rng = random.Random()
         for k in range(min(n, 12)):
@@ -111,9 +115,7 @@ class TreeView(ctk.CTkFrame):
         """A few brown leaves drift down from a wilting tree (HLT-05)."""
         if self.geom is None:
             return
-        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
-        s = min(w / 1000, h / 760)
-        ox, oy = (w - 1000 * s) / 2, (h - 760 * s) / 2
+        s, ox, oy = self._scene_scale()
         x0, y0, x1, y1 = self.geom.crown
         rng = random.Random()
         for k in range(n):

@@ -119,8 +119,14 @@ main.py                 entry point
 setup.sh / setup.ps1    one-off setup (macOS / Windows)
 www/
   ui/                   app shell, sidebar, theme, widgets, one file per screen
-  services/             importer, study (AI + fallback), ai (Ollama), quiz, economy,
-                        tts, network, studypack, profile, textkit
+  services/             importer     read .pptx / .pdf / .docx into slides
+                        prep         clean slide text and group it for the model
+                        study        summaries, key terms, questions (AI first, offline fallback)
+                        ai           the Ollama client
+                        questions    question prompts, validation, wrong-answer checks
+                        offline      AI-free summary, key terms and question generator
+                        textkit      small text helpers (words, sentences, duplicates)
+                        quiz, economy, tts, network, studypack, profile
   tree/                 lsystem.py (geometry), render.py (Tk + Pillow painters), accessories.py
   storage/              db.py, schema.sql, repository.py (the only module with SQL)
   workers.py            thread pool + result queue

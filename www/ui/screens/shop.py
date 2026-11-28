@@ -76,7 +76,7 @@ class ShopScreen(ctk.CTkFrame):
                                                                          sticky="w", padx=14, pady=(4, 12))
             return c
         if item["slot"] == "consumable":
-            b = Btn(c, f"Buy & water", lambda: self.buy(item), width=130)
+            b = Btn(c, "Buy & water", lambda: self.buy(item), width=130)
             if balance < item["price"]:
                 b.configure(state="disabled", text=f"Need {item['price'] - balance} more 🌰")
         elif not item["owned"]:

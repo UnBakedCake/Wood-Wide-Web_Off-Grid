@@ -9,14 +9,14 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
-from .. import APP_NAME, config
+from .. import APP_NAME
 from ..services import Core
 from ..services import economy as eco
 from ..services.network import NetworkService, network_connected
 from ..tree.render import Scene
 from ..workers import Workers
 from . import theme as T
-from .widgets import Btn, Label, Toast, confirm, keyboardify
+from .widgets import Label, Toast, keyboardify
 
 log = logging.getLogger(__name__)
 

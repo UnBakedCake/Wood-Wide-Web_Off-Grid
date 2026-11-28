@@ -4,7 +4,6 @@ The same drawing code feeds both painters, so the PNG export (TREE-11, NET-13) l
 like the on-screen tree."""
 from __future__ import annotations
 
-import colorsys
 import math
 import random
 import time

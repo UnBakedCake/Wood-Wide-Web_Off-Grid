@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
 import time
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Iterator, Optional
 
 from .. import config
 
@@ -78,44 +82,45 @@ class AIClient:
             raise AIUnavailable("The local AI (Ollama) isn't running or the model isn't installed.")
 
     # ------------------------------------------------------------- generation
+    def _generate(self, prompt: str, system: str, temperature: float, max_tokens: int, num_ctx: int, **kw):
+        """One call to Ollama. A model that can't be reached raises AIUnavailable; anything else
+        (a repetition loop, a timeout, an Ollama error) raises BadOutput, which callers retry."""
+        self._require()
+        try:
+            return self._client.generate(
+                model=self.model, prompt=prompt, system=system, keep_alive=config.OLLAMA_KEEP_ALIVE,
+                options={**GEN_OPTIONS, "temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx},
+                **kw)
+        except Exception as exc:  # noqa: BLE001
+            raise self._wrap(exc) from exc
+
+    def _wrap(self, exc: Exception) -> Exception:
+        if self._is_connection_error(exc):
+            self.invalidate()
+            return AIUnavailable("The local AI stopped responding.")
+        log.info("Model call failed, will retry: %s", exc)
+        return BadOutput(f"Model error: {exc}")
+
     def stream(self, prompt: str, system: str = "", temperature: float = 0.3,
                cancel: Optional[threading.Event] = None, max_tokens: int = 900,
                num_ctx: int = 4096) -> Iterator[str]:
-        self._require()
+        """Yield the reply as it is written (SUM-04). Stops early if cancel is set."""
+        parts = self._generate(prompt, system, temperature, max_tokens, num_ctx, stream=True)
         try:
-            for part in self._client.generate(
-                model=self.model, prompt=prompt, system=system, stream=True,
-                keep_alive=config.OLLAMA_KEEP_ALIVE,
-                options={**GEN_OPTIONS, "temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx},
-            ):
+            for part in parts:
                 if cancel is not None and cancel.is_set():
                     break
                 yield part.response
-        except Exception as exc:  # noqa: BLE001 - Ollama errors, loops and timeouts are retryable
-            if self._is_connection_error(exc):
-                self.invalidate()
-                raise AIUnavailable("The local AI stopped responding.") from exc
-            raise BadOutput(f"Model error: {exc}") from exc
+        except Exception as exc:  # noqa: BLE001 - errors can also arrive mid-stream
+            raise self._wrap(exc) from exc
 
     def complete(self, prompt: str, system: str = "", temperature: float = 0.3) -> str:
         return "".join(self.stream(prompt, system, temperature))
 
     def json(self, prompt: str, system: str = "", temperature: float = 0.4, max_tokens: int = 1600,
              num_ctx: int = 4096) -> Any:
-        """Ask for JSON output (QGN-03). Raises ValueError on unparseable output."""
-        self._require()
-        try:
-            resp = self._client.generate(
-                model=self.model, prompt=prompt, system=system, format="json", stream=False,
-                keep_alive=config.OLLAMA_KEEP_ALIVE,
-                options={**GEN_OPTIONS, "temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx},
-            )
-        except Exception as exc:  # noqa: BLE001 - e.g. "token repeat limit reached", read timeouts
-            if self._is_connection_error(exc):
-                self.invalidate()
-                raise AIUnavailable("The local AI stopped responding.") from exc
-            log.info("Model call failed, will retry: %s", exc)
-            raise BadOutput(f"Model error: {exc}") from exc
+        """Ask for JSON output (QGN-03). Raises BadOutput if the reply can't be parsed."""
+        resp = self._generate(prompt, system, temperature, max_tokens, num_ctx, format="json", stream=False)
         try:
             return parse_json(resp.response)
         except ValueError as exc:
@@ -141,8 +146,6 @@ class AIClient:
         exe = find_ollama()
         if not exe:
             return False
-        import subprocess
-        import sys
         kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
         if sys.platform.startswith("win"):
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0) | \
@@ -171,6 +174,7 @@ class AIClient:
 
 
 def parse_json(text: str) -> Any:
+    """JSON from a model reply, even when it is wrapped in a code fence or in chatter."""
     text = (text or "").strip()
     try:
         return json.loads(text)
@@ -193,8 +197,7 @@ def parse_json(text: str) -> Any:
 
 
 def find_ollama() -> Optional[str]:
-    import os
-    import shutil
+    """The ollama executable, on PATH or where its installers put it."""
     exe = shutil.which("ollama")
     if exe:
         return exe

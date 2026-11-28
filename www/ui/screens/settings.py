@@ -10,7 +10,7 @@ from ... import config
 from ...services.profile import ProfileService
 from ...workers import FriendlyError
 from .. import theme as T
-from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, keyboardify, segmented_set
+from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, segmented_set
 
 
 class SettingsScreen(ctk.CTkFrame):
@@ -23,30 +23,39 @@ class SettingsScreen(ctk.CTkFrame):
         s.grid_columnconfigure((0, 1), weight=1, uniform="s")
         Label(s, "Settings", "h1").grid(row=0, column=0, sticky="w", padx=10, pady=(8, 6))
 
-        # ---------------------------------------------------------- appearance
+        self._appearance_card(s)
+        self._ai_card(s)
+        self._voice_card(s)
+        self._tree_card(s)
+        self._data_card(s)
+        self._about_card(s)
+
+    def _appearance_card(self, s):
+        """Theme, text size, dyslexia font and tree colours."""
         a = self._card(s, 1, 0, "🎨 Appearance & reading")
         Label(a, "Theme", "body").pack(anchor="w", padx=16)
         seg = Segmented(a, ["Light", "Dark", "System"], command=self.set_appearance)
         seg.pack(anchor="w", padx=16, pady=(2, 10))
-        segmented_set(seg, app.setting("appearance", "Light"))
+        segmented_set(seg, self.app.setting("appearance", "Light"))
         Label(a, "Text size", "body").pack(anchor="w", padx=16)
         ts = Segmented(a, list(T.SIZES), command=self.set_text_size)
         ts.pack(anchor="w", padx=16, pady=(2, 10))
-        segmented_set(ts, app.setting("text_size", "Normal"))
-        self.dys = ctk.BooleanVar(value=app.setting("dyslexic_font", "0") == "1")
+        segmented_set(ts, self.app.setting("text_size", "Normal"))
+        self.dys = ctk.BooleanVar(value=self.app.setting("dyslexic_font", "0") == "1")
         Switch(a, "Dyslexia-friendly font", command=self.set_dyslexic, variable=self.dys).pack(anchor="w", padx=16,
                                                                                               pady=4)
         fam = T.dyslexic_family(self)
         Label(a, f"Uses {fam}" + ("" if fam.startswith("OpenDyslexic") else
                                   " (run the setup script to bundle OpenDyslexic)"), "small").pack(anchor="w", padx=16)
-        self.seasons = ctk.BooleanVar(value=app.setting("seasons", "1") == "1")
+        self.seasons = ctk.BooleanVar(value=self.app.setting("seasons", "1") == "1")
         Switch(a, "Seasonal leaf colours", command=lambda: self._bool("seasons", self.seasons),
                variable=self.seasons).pack(anchor="w", padx=16, pady=(8, 4))
-        self.subj = ctk.BooleanVar(value=app.setting("subject_colours", "1") == "1")
+        self.subj = ctk.BooleanVar(value=self.app.setting("subject_colours", "1") == "1")
         Switch(a, "Colour branches by subject", command=lambda: self._bool("subject_colours", self.subj),
                variable=self.subj).pack(anchor="w", padx=16, pady=(4, 16))
 
-        # ------------------------------------------------------------------ AI
+    def _ai_card(self, s):
+        """Model choice, low-spec mode and auto-start."""
         ai = self._card(s, 1, 1, "🧠 Local AI (Ollama)")
         self.ai_status = Label(ai, "Checking…", "body", wrap=380)
         self.ai_status.pack(anchor="w", padx=16)
@@ -56,12 +65,12 @@ class SettingsScreen(ctk.CTkFrame):
         self.model_menu = Option(r, [self.core.ai.model], command=self.set_model, width=240)
         self.model_menu.pack(side="left", padx=4)
         Btn(r, "↻ Refresh", self.refresh_ai, "ghost", width=90).pack(side="left")
-        self.low = ctk.BooleanVar(value=app.setting("low_spec", "0") == "1")
+        self.low = ctk.BooleanVar(value=self.app.setting("low_spec", "0") == "1")
         Switch(ai, "Low-spec mode (no AI; offline generator only)", command=self.set_low,
                variable=self.low).pack(anchor="w", padx=16, pady=(12, 2))
         Label(ai, "For older or 8 GB laptops. Summaries pick key sentences and questions are made from key terms.",
               "small", wrap=380).pack(anchor="w", padx=16)
-        self.autostart = ctk.BooleanVar(value=app.setting("auto_start_ai", "1") == "1")
+        self.autostart = ctk.BooleanVar(value=self.app.setting("auto_start_ai", "1") == "1")
         Switch(ai, "Start Ollama automatically when the app opens",
                command=lambda: self._bool("auto_start_ai", self.autostart), variable=self.autostart).pack(
             anchor="w", padx=16, pady=(10, 2))
@@ -69,7 +78,8 @@ class SettingsScreen(ctk.CTkFrame):
         Label(ai, "The model also unloads itself after 5 minutes idle.", "small").pack(anchor="w", padx=16,
                                                                                     pady=(0, 16))
 
-        # --------------------------------------------------------------- voice
+    def _voice_card(self, s):
+        """Piper voice and reading speed."""
         v = self._card(s, 2, 0, "🔊 Voice (Piper, offline)")
         self.voice_status = Label(v, "", "small", wrap=380)
         self.voice_status.pack(anchor="w", padx=16)
@@ -84,11 +94,12 @@ class SettingsScreen(ctk.CTkFrame):
         self.speed.set(self.core.tts.speed)
         self.speed.pack(fill="x", padx=16, pady=4)
         self._speed_label()
-        Btn(v, "▶ Test voice", lambda: app.speak("Hello! I'm reading your notes, right here on your laptop."),
+        Btn(v, "▶ Test voice", lambda: self.app.speak("Hello! I'm reading your notes, right here on your laptop."),
             "secondary").pack(anchor="w", padx=16, pady=(6, 4))
         Btn(v, "Clear audio cache", self.clear_audio, "ghost").pack(anchor="w", padx=16, pady=(0, 16))
 
-        # ---------------------------------------------------------------- tree
+    def _tree_card(self, s):
+        """Names, holiday mode and the demo clock."""
         t = self._card(s, 2, 1, "🌳 Tree & profile")
         Btn(t, "Rename tree", self.rename_tree, "ghost").pack(anchor="w", padx=16, pady=3)
         Btn(t, "Change display name", self.rename_me, "ghost").pack(anchor="w", padx=16, pady=3)
@@ -108,7 +119,8 @@ class SettingsScreen(ctk.CTkFrame):
             Btn(fr, f"+{d} d", lambda d=d: self.ff(d), "ghost", width=60).pack(side="left", padx=2)
         Btn(fr, "Reset", self.reset_clock, "ghost", width=70).pack(side="left", padx=2)
 
-        # ---------------------------------------------------------------- data
+    def _data_card(self, s):
+        """Where the data lives, backup, restore and delete."""
         d = self._card(s, 3, 0, "🔒 Where is my data?", span=2)
         self.data_l = Label(d, "", "body", wrap=820)
         self.data_l.pack(anchor="w", padx=16)
@@ -122,10 +134,11 @@ class SettingsScreen(ctk.CTkFrame):
         Btn(dr, "📥 Restore backup…", self.import_backup, "ghost").pack(side="left", padx=4)
         Btn(dr, "🗑 Delete all my data", self.delete_all, "danger").pack(side="right", padx=4)
 
+    def _about_card(self, s):
         about = self._card(s, 4, 0, "🌍 About", span=2)
         Label(about, "Wood Wide Web works with Wi-Fi turned off. The only connections it ever makes are to Ollama "
                      "on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
-                     "Model: Ollama + an open 3–4B model. Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
+                     "Model: Qwen2.5 7B (or Llama 3.2 3B) via Ollama. Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
                      "See README and CREDITS.", "small", wrap=820).pack(anchor="w", padx=16, pady=(0, 16))
 
     def _card(self, s, row, col, title, span=1):

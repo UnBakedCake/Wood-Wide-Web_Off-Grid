@@ -14,7 +14,7 @@ from typing import Any, Optional
 from .. import config
 from ..storage import ChunkIn, Repository
 from ..workers import FriendlyError
-from . import textkit
+from .questions import validate_question
 from .importer import SUPPORTED
 
 FORMAT = "woodwideweb.studypack"
@@ -82,7 +82,7 @@ def validate_pack(data: Any) -> dict:
         raise PackError("This study pack's questions are malformed.")
     clean["questions"] = []
     for q in qs:
-        v = textkit.validate_question(q)
+        v = validate_question(q)
         if v is None:
             raise PackError("This study pack contains a question that isn't valid.")
         clean["questions"].append(v)
@@ -239,7 +239,7 @@ class StudyPacks:
         """"The tree is the save file": a PNG of your tree with the pack in its text chunks (NET-13)."""
         from PIL.PngImagePlugin import PngInfo
         from ..tree.render import Scene, render_png
-        from .economy import stage_index, season_for
+        from .economy import stage_index
         tree = pack.get("tree") or self.economy.state().to_public()
         scene = Scene(tree["seed"], tree["growth_points"], tree["health"], stage_index(tree["growth_points"]),
                       tree["equipped"], tree.get("subject_growth", {}))
