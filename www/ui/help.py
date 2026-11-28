@@ -119,8 +119,8 @@ def show_help(app, screen: str) -> None:
 
 
 class FirstVisitTip:
-    """A friendly card in the corner the first time each screen is opened. Dismissed for good with
-    "Got it"; "Tell me more" opens the full help."""
+    """A friendly card in the corner showing the current screen's tip until the user dismisses it.
+    "Got it" (or "Tell me more", which also opens the full help) hides it on every screen for good."""
 
     def __init__(self, app):
         self.app = app
@@ -128,7 +128,8 @@ class FirstVisitTip:
 
     def maybe_show(self, screen: str) -> None:
         self.hide()
-        key = f"tip_seen:{screen}"
+        # one app-wide flag: dismissing the card on any screen hides it on every screen
+        key = "tips_dismissed"
         if screen not in SCREENS or self.app.setting(key, "0") == "1":
             return
         import customtkinter as ctk
