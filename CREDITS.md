@@ -1,6 +1,6 @@
 # Credits
 
-Apart from the Lucide icon font in `assets/icons/`, Wood Wide Web bundles no third-party models, voices or
+Apart from the Lucide icon font in `assets/icons/`, Wood Wild Web bundles no third-party models, voices or
 fonts in this repository; `setup.sh` / `setup.ps1` download them once, from their official sources, under
 their own licences.
 

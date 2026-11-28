@@ -1,4 +1,4 @@
-"""Wood Wide Web — run with:  python main.py"""
+"""Wood Wild Web — run with:  python main.py"""
 from __future__ import annotations
 
 import logging

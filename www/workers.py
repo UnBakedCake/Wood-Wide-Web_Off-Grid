@@ -21,7 +21,7 @@ def friendly_message(exc: BaseException) -> str:
     if isinstance(exc, FileNotFoundError):
         return "That file could not be found. It may have been moved or deleted."
     if isinstance(exc, PermissionError):
-        return "Wood Wide Web was not allowed to open that file."
+        return "Wood Wild Web was not allowed to open that file."
     if isinstance(exc, (ConnectionError, TimeoutError, OSError)):
         return "Could not connect. Check the other device is nearby and sharing is on."
     return "Something went wrong, but your progress is safe. Please try again."

@@ -750,7 +750,7 @@ class DeckView(ctk.CTkFrame):
 
         c2 = Card(f)
         c2.pack(fill="x", pady=6)
-        Label(c2, "On the Wood Wide Web (local network only)", "h3").pack(anchor="w", padx=18, pady=(14, 2))
+        Label(c2, "On the Wood Wild Web (local network only)", "h3").pack(anchor="w", padx=18, pady=(14, 2))
         self.offer_var = ctk.BooleanVar(value=self.deck_id in net.offered_decks())
         Switch(c2, "Let nearby classmates pull this deck", command=self._offer, variable=self.offer_var).pack(
             anchor="w", padx=18, pady=8)
@@ -778,14 +778,14 @@ class DeckView(ctk.CTkFrame):
 
     def save_json(self):
         self._save_pack(self.core.packs.save_json,
-                        ask_save_path(".json", "Wood Wide Web study pack", f"{self.deck['title']}{config.PACK_EXT}"),
+                        ask_save_path(".json", "Wood Wild Web study pack", f"{self.deck['title']}{config.PACK_EXT}"),
                         "Study pack saved to {}")
 
     def save_png(self):
         """NET-13: the tree is the save file."""
         self._save_pack(self.core.packs.save_png,
                         ask_save_path(".png", "PNG", tree_filename(self.core.repo.get_setting("display_name", ""))),
-                        "Saved. Anyone with Wood Wide Web can open this picture to get the deck: {}", 7000)
+                        "Saved. Anyone with Wood Wild Web can open this picture to get the deck: {}", 7000)
 
     def _offer(self):
         self.core.network.set_offered(self.deck_id, bool(self.offer_var.get()))

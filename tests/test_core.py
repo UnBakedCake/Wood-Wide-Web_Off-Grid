@@ -312,7 +312,7 @@ def test_peer_server_offer_and_tree(core, files):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     port = srv.server_address[1]
     try:
-        assert net.fetch_json("127.0.0.1", port, "/hello")["app"] == "woodwideweb"
+        assert net.fetch_json("127.0.0.1", port, "/hello")["app"] == "woodwildweb"
         tree = net.fetch_json("127.0.0.1", port, "/tree")
         assert set(tree) == {"seed", "growth_points", "water", "health", "equipped", "name", "subject_growth"}
         assert net.fetch_json("127.0.0.1", port, "/decks") == []

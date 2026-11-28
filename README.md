@@ -1,4 +1,4 @@
-# 🌳 Wood Wide Web
+# 🌳 Wood Wild Web
 
 **A local-first study app that grows a tree.** Drop in your own lecture slides and get a summary, audio
 and multiple-choice quizzes, all made on your laptop with no internet. Right answers earn acorns that
@@ -98,7 +98,7 @@ Python package. If you only want to update the Python packages:
 
 ## The local AI
 
-Wood Wide Web runs its AI on your laptop through [Ollama](https://ollama.com). Two models are offered:
+Wood Wild Web runs its AI on your laptop through [Ollama](https://ollama.com). Two models are offered:
 
 | Model | Download | Quality | Speed on a MacBook Air M4 |
 |---|---|---|---|
@@ -119,7 +119,7 @@ You normally don't have to do anything:
 
 - On macOS, `setup.sh` registers Ollama as a login service, so it starts with your Mac. On Windows, Ollama
   installs as a tray app that starts when you sign in.
-- If Ollama is installed but stopped, Wood Wide Web starts it in the background when it opens
+- If Ollama is installed but stopped, Wood Wild Web starts it in the background when it opens
   (turn this off in *Settings → Local AI*).
 - *Settings → Local AI* shows **🟢 The local AI is running** and which model is installed and loaded.
 
@@ -150,10 +150,10 @@ falls back to the system's own offline voice.
 | Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), the model re-answers its own question to catch wrong answers, retried on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
 | Quiz | Shuffled options, 1–4 / A–D / Enter shortcuts, feedback with icons + words + colour, Leitner spaced repetition, review-mistakes and mixed modes, read-aloud |
 | Audio | Piper TTS, sentence-by-sentence so it starts fast, cached .wav, play/pause/stop, 0.75–1.5× speed, UK/US voices, highlighted sentence, export to a .wav for your phone |
-| Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export titled “{your name}'s Wood Wide Web Tree” |
+| Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export titled “{your name}'s Wood Wild Web Tree” |
 | Acorns & shop | Ledger-backed currency, streak and quiz bonuses, water, 20+ accessories / creatures / pots / palettes / backgrounds with slots and stage unlocks |
 | Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
-| Nearby | mDNS (`_woodwideweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
+| Nearby | mDNS (`_woodwildweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
 | "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
 | Help | Lucide line icons, a help (?) window on every screen, a "New here?" tip that stays hidden everywhere once dismissed, hover explanations |
 | Your data | One folder, one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
@@ -163,9 +163,9 @@ falls back to the system's own offline voice.
 
 | OS | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/WoodWideWeb/` |
-| Windows | `%APPDATA%\WoodWideWeb\` |
-| Linux | `~/.local/share/WoodWideWeb/` (or `$XDG_DATA_HOME/WoodWideWeb/`) |
+| macOS | `~/Library/Application Support/WoodWildWeb/` |
+| Windows | `%APPDATA%\WoodWildWeb\` |
+| Linux | `~/.local/share/WoodWildWeb/` (or `$XDG_DATA_HOME/WoodWildWeb/`) |
 
 Set `WWW_DATA_DIR` to use another folder (handy for tests and demos). The app's log is `www.log` in the
 same folder.

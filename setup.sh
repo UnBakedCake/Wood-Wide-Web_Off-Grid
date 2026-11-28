@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wood Wide Web setup for macOS (and Linux). Needs internet ONCE; after this the app runs fully offline.
+# Wood Wild Web setup for macOS (and Linux). Needs internet ONCE; after this the app runs fully offline.
 # Safe to run again: it skips what is already there, so re-run it after pulling new code.
 #   ./setup.sh                     install everything
 #   MODELS=gemma3:4b ./setup.sh    download only some of the models
@@ -9,16 +9,16 @@ cd "$(dirname "$0")"
 MODELS="${MODELS:-qwen2.5:7b gemma3:4b}"   # Qwen 2.5 7B + Gemma 3 4B
 # Must match _default_data_dir() in www/config.py, or the app won't find the voices.
 if [ "$(uname -s)" = "Darwin" ]; then
-  DEFAULT_DATA_DIR="$HOME/Library/Application Support/WoodWideWeb"
+  DEFAULT_DATA_DIR="$HOME/Library/Application Support/WoodWildWeb"
 else
-  DEFAULT_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/WoodWideWeb"
+  DEFAULT_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/WoodWildWeb"
 fi
 DATA_DIR="${WWW_DATA_DIR:-$DEFAULT_DATA_DIR}"
 VOICES_DIR="$DATA_DIR/voices"
 PIPER_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en"
 FONT_URL="https://github.com/antijingoist/opendyslexic/raw/master/compiled"
 
-echo "🌱 Wood Wide Web setup"
+echo "🌱 Wood Wild Web setup"
 
 # 1. Python environment
 PY="${PYTHON:-python3}"

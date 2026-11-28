@@ -182,7 +182,7 @@ class Importer:
         kind = SUPPORTED.get(path.suffix.lower())
         if not kind:
             raise FriendlyError(
-                f"“{path.name}” isn't a file type Wood Wide Web can read. Try a .pptx, .pdf or .docx file.")
+                f"“{path.name}” isn't a file type Wood Wild Web can read. Try a .pptx, .pdf or .docx file.")
         if not path.exists():
             raise FileNotFoundError(path)
         digest = file_hash(path)

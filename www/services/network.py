@@ -1,4 +1,4 @@
-"""The Wood Wide Web: peer discovery with mDNS and JSON-only sharing on the local network
+"""The Wood Wild Web: peer discovery with mDNS and JSON-only sharing on the local network
 (NET-01..13). Nothing is sent unless sharing is switched on, and only private/link-local
 addresses are ever contacted or answered (NET-09)."""
 from __future__ import annotations
@@ -316,8 +316,8 @@ class NetworkService:
                 break
             except Exception as exc:  # noqa: BLE001
                 last = exc
-        if not hello or hello.get("app") != "woodwideweb":
-            raise FriendlyError("No Wood Wide Web app answered at that address. Check sharing is on there.") from last
+        if not hello or hello.get("app") != "woodwildweb":
+            raise FriendlyError("No Wood Wild Web app answered at that address. Check sharing is on there.") from last
         peer = {"key": f"manual:{host}:{port_i}", "name": str(hello.get("name", "Someone"))[:60],
                 "stage": str(hello.get("stage", "?"))[:30], "address": host, "port": port_i,
                 "last_seen": time.time(), "manual": True}
@@ -393,7 +393,7 @@ class NetworkService:
 # ------------------------------------------------------------------ HTTP
 def _check_host(host: str) -> None:
     if not is_local_address(host):
-        raise FriendlyError("Wood Wide Web only talks to devices on your local network.")
+        raise FriendlyError("Wood Wild Web only talks to devices on your local network.")
 
 
 def fetch_raw(host: str, port: int, path: str, timeout: float = 5) -> bytes:
@@ -427,7 +427,7 @@ def post_json(host: str, port: int, path: str, body: bytes, timeout: float = 10)
 
 def _make_handler(svc: NetworkService):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "WoodWideWeb"
+        server_version = "WoodWildWeb"
         sys_version = ""
 
         def log_message(self, fmt, *args):  # keep the console quiet
@@ -464,7 +464,7 @@ def _make_handler(svc: NetworkService):
             try:
                 if path == "/hello":
                     st = svc.economy.state()
-                    self._json(200, {"app": "woodwideweb", "name": svc.display_name(), "stage": st.stage_name,
+                    self._json(200, {"app": "woodwildweb", "name": svc.display_name(), "stage": st.stage_name,
                                      "version": __version__})
                 elif path == "/tree":
                     self._json(200, svc.economy.state().to_public())

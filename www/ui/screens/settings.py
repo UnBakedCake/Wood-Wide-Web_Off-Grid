@@ -136,7 +136,7 @@ class SettingsScreen(ctk.CTkFrame):
 
     def _about_card(self, s):
         about = self._card(s, 4, 0, "🌍 About", span=2)
-        Label(about, "Wood Wide Web works with Wi-Fi turned off. The only connections it ever makes are to the local "
+        Label(about, "Wood Wild Web works with Wi-Fi turned off. The only connections it ever makes are to the local "
                      "AI on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
                      "Models: Qwen 2.5 7B and Gemma 3 4B, run locally by Ollama.Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
                      "See README and CREDITS.", "small", wrap=820).pack(anchor="w", padx=16, pady=(0, 16))
@@ -266,14 +266,14 @@ class SettingsScreen(ctk.CTkFrame):
 
     def export_backup(self):
         path = ctk.filedialog.asksaveasfilename(defaultextension=".wwwbackup",
-                                                filetypes=[("Wood Wide Web backup", "*.wwwbackup")],
-                                                initialfile="WoodWideWeb backup.wwwbackup")
+                                                filetypes=[("Wood Wild Web backup", "*.wwwbackup")],
+                                                initialfile="WoodWildWeb backup.wwwbackup")
         if path:
             self.app.run("backup", self.core.profile.export_backup, path,
                          on_done=lambda p: self.app.toast.show(f"Backup saved to {p}", "ok"))
 
     def import_backup(self):
-        path = ctk.filedialog.askopenfilename(filetypes=[("Wood Wide Web backup", "*.wwwbackup")])
+        path = ctk.filedialog.askopenfilename(filetypes=[("Wood Wild Web backup", "*.wwwbackup")])
         if not path:
             return
         try:

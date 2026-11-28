@@ -1,4 +1,4 @@
-# Wood Wide Web one-off setup for Windows (SET-09, NFR-19).
+# Wood Wild Web one-off setup for Windows (SET-09, NFR-19).
 # Needs internet ONCE; after this the app runs fully offline.
 # Safe to run again: it skips what is already there, so re-run it after pulling new code.
 #
@@ -9,12 +9,12 @@ $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
 $Models    = if ($env:MODELS) { $env:MODELS -split "[ ,]+" } else { @("qwen2.5:7b", "gemma3:4b") }   # Qwen 2.5 7B + Gemma 3 4B
-$DataDir   = if ($env:WWW_DATA_DIR) { $env:WWW_DATA_DIR } else { Join-Path $env:APPDATA "WoodWideWeb" }
+$DataDir   = if ($env:WWW_DATA_DIR) { $env:WWW_DATA_DIR } else { Join-Path $env:APPDATA "WoodWildWeb" }
 $VoicesDir = Join-Path $DataDir "voices"
 $PiperBase = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en"
 $FontUrl   = "https://github.com/antijingoist/opendyslexic/raw/master/compiled"
 
-Write-Host "Wood Wide Web setup" -ForegroundColor Green
+Write-Host "Wood Wild Web setup" -ForegroundColor Green
 
 # 1. Python environment -------------------------------------------------------
 $PyExe = $null
@@ -58,7 +58,7 @@ if (Get-Command ollama -ErrorAction SilentlyContinue) {
         if ($LASTEXITCODE -eq 0) { Write-Host "OK  Model $Model ready" -ForegroundColor Green }
         else { Write-Host "Couldn't download $Model. Run this script again later to retry." -ForegroundColor Yellow }
     }
-    Write-Host "    The Ollama app starts at sign-in (tray icon); Wood Wide Web also starts it if it's stopped."
+    Write-Host "    The Ollama app starts at sign-in (tray icon); Wood Wild Web also starts it if it's stopped."
 }
 
 # 3. Piper voices (UK + US) ---------------------------------------------------

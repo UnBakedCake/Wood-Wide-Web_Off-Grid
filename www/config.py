@@ -11,14 +11,14 @@ def _default_data_dir() -> Path:
     if override:
         return Path(override).expanduser()
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "WoodWideWeb"
+        return Path.home() / "Library" / "Application Support" / "WoodWildWeb"
     if sys.platform.startswith("win"):
-        return Path(os.environ.get("APPDATA", Path.home())) / "WoodWideWeb"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "WoodWideWeb"
+        return Path(os.environ.get("APPDATA", Path.home())) / "WoodWildWeb"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "WoodWildWeb"
 
 
 DATA_DIR = _default_data_dir()
-DB_PATH = DATA_DIR / "woodwideweb.sqlite3"
+DB_PATH = DATA_DIR / "woodwildweb.sqlite3"
 AUDIO_CACHE = DATA_DIR / "audio_cache"
 VOICES_DIR = DATA_DIR / "voices"
 SOURCES_DIR = DATA_DIR / "sources"  # copies of received source files (NET-12)
@@ -37,7 +37,7 @@ MODELS = {
 DEFAULT_MODEL = "qwen2.5:7b"
 OLLAMA_KEEP_ALIVE = "5m"  # NFR-17: model unloads after 5 minutes idle
 
-SERVICE_TYPE = "_woodwideweb._tcp.local."
+SERVICE_TYPE = "_woodwildweb._tcp.local."
 DEFAULT_PORT = 47474
 MAX_PACK_BYTES = 5 * 1024 * 1024  # NET-05
 PACK_EXT = ".www.json"  # study pack files; plain .json packs still open

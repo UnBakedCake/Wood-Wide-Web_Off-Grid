@@ -1,4 +1,4 @@
--- Wood Wide Web SQLite schema. One file in the data folder (NFR-04).
+-- Wood Wild Web SQLite schema. One file in the data folder (NFR-04).
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS decks (

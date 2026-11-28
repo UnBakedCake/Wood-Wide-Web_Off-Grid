@@ -365,9 +365,9 @@ def render_to_canvas(canvas, scene: Scene, width: int, height: int, tag: str = "
 
 
 def tree_title(person: str) -> str:
-    """The caption on a saved tree picture, e.g. "Sam's Wood Wide Web Tree"."""
+    """The caption on a saved tree picture, e.g. "Sam's Wood Wild Web Tree"."""
     person = (person or "").strip()
-    return f"{person}'s Wood Wide Web Tree" if person else "My Wood Wide Web Tree"
+    return f"{person}'s Wood Wild Web Tree" if person else "My Wood Wild Web Tree"
 
 
 def tree_filename(person: str) -> str:

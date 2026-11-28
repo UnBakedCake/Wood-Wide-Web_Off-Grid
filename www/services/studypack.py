@@ -17,9 +17,9 @@ from ..workers import FriendlyError
 from .questions import validate_question
 from .importer import SUPPORTED
 
-FORMAT = "woodwideweb.studypack"
+FORMAT = "woodwildweb.studypack"
 VERSION = 1
-PNG_KEY = "woodwideweb.studypack"
+PNG_KEY = "woodwildweb.studypack"
 
 
 class PackError(FriendlyError):
@@ -40,11 +40,11 @@ def _s(v: Any, field: str, max_len: int, required: bool = True) -> str:
 def validate_pack(data: Any) -> dict:
     """Validate a decoded pack and return a cleaned copy containing only known fields."""
     if not isinstance(data, dict):
-        raise PackError("That isn't a Wood Wide Web study pack.")
+        raise PackError("That isn't a Wood Wild Web study pack.")
     if data.get("format") != FORMAT:
-        raise PackError("That isn't a Wood Wide Web study pack.")
+        raise PackError("That isn't a Wood Wild Web study pack.")
     if not isinstance(data.get("version"), int) or data["version"] > VERSION:
-        raise PackError("This study pack was made by a newer version of Wood Wide Web.")
+        raise PackError("This study pack was made by a newer version of Wood Wild Web.")
     sender = data.get("sender") or {}
     deck = data.get("deck")
     if not isinstance(sender, dict) or not isinstance(deck, dict):
@@ -152,7 +152,7 @@ def decode(raw: bytes) -> dict:
 
 # ----------------------------------------------------------- build/import
 def with_pack_ext(path: str | Path) -> Path:
-    """'Biology.json' or 'Biology' -> 'Biology.www.json', so packs are recognisable as Wood Wide Web's."""
+    """'Biology.json' or 'Biology' -> 'Biology.www.json', so packs are recognisable as Wood Wild Web's."""
     path = Path(path)
     name = path.name
     if name.lower().endswith(config.PACK_EXT):
@@ -258,8 +258,8 @@ class StudyPacks:
         info = PngInfo()
         payload = base64.b64encode(zlib.compress(encode(pack), 9)).decode()
         info.add_itxt(PNG_KEY, payload, zip=False)
-        info.add_text("Software", "Wood Wide Web")
-        info.add_text("Description", "A Wood Wide Web study pack. Open it in Wood Wide Web to import the deck.")
+        info.add_text("Software", "Wood Wild Web")
+        info.add_text("Description", "A Wood Wild Web study pack. Open it in Wood Wild Web to import the deck.")
         path = Path(path)
         img.save(path, "PNG", pnginfo=info)
         return path
@@ -276,7 +276,7 @@ def read_png_pack(path: str | Path) -> dict:
             raise PackError("That image isn't a PNG.")
         payload = img.info.get(PNG_KEY) or (getattr(img, "text", {}) or {}).get(PNG_KEY)
     if not payload:
-        raise PackError("That picture doesn't contain a Wood Wide Web study pack.")
+        raise PackError("That picture doesn't contain a Wood Wild Web study pack.")
     try:
         comp = base64.b64decode(payload, validate=True)
         d = zlib.decompressobj()

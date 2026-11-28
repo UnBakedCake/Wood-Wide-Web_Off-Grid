@@ -23,7 +23,7 @@ class Onboarding(ctk.CTkFrame):
 
         left = ctk.CTkFrame(self, fg_color="transparent")
         left.grid(row=0, column=0, sticky="nsew", padx=(48, 20), pady=40)
-        Label(left, "Welcome to Wood Wide Web", "h1").pack(anchor="w")
+        Label(left, "Welcome to Wood Wild Web", "h1").pack(anchor="w")
         Label(left, "Turn your own lecture files into summaries, audio and quizzes — all on this laptop. "
                     "No internet, no account, no cloud. Every right answer grows your tree.",
               wrap=460).pack(anchor="w", pady=(8, 24))

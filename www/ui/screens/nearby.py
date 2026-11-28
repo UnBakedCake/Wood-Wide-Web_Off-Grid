@@ -1,4 +1,4 @@
-"""Nearby: the Wood Wide Web on your local network (NET-01..13)."""
+"""Nearby: the Wood Wild Web on your local network (NET-01..13)."""
 from __future__ import annotations
 
 import math
@@ -107,7 +107,7 @@ class NearbyScreen(ctk.CTkFrame):
             if self.net.discovery_error:
                 msg += f"\nDiscovery problem: {self.net.discovery_error}"
             else:
-                msg += "\nLooking for classmates with mDNS (_woodwideweb._tcp)…"
+                msg += "\nLooking for classmates with mDNS (_woodwildweb._tcp)…"
         else:
             msg = "⚪ Sharing is off — you're invisible on the network."
         self.status_l.configure(text=msg)

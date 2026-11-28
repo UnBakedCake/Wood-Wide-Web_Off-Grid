@@ -12,7 +12,7 @@ from pathlib import Path
 from .. import __version__, config
 from ..workers import FriendlyError
 
-BACKUP_FORMAT = "woodwideweb.backup"
+BACKUP_FORMAT = "woodwildweb.backup"
 
 
 def folder_size(path: Path) -> int:
@@ -66,7 +66,7 @@ class ProfileService:
         if dest.suffix.lower() != ".wwwbackup":
             dest = dest.with_suffix(".wwwbackup")
         with tempfile.TemporaryDirectory(dir=config.DATA_DIR) as tmp:
-            snap = Path(tmp) / "woodwideweb.sqlite3"
+            snap = Path(tmp) / "woodwildweb.sqlite3"
             with self.repo.db._lock:  # consistent snapshot via the SQLite backup API
                 out = sqlite3.connect(snap)
                 self.repo.db.conn.backup(out)
@@ -74,7 +74,7 @@ class ProfileService:
             meta = {"format": BACKUP_FORMAT, "app_version": __version__, "created_at": time.time(),
                     "settings": self.repo.all_settings()}
             with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
-                z.write(snap, "woodwideweb.sqlite3")
+                z.write(snap, "woodwildweb.sqlite3")
                 z.writestr("backup.json", json.dumps(meta, indent=2))
         return dest
 
@@ -84,12 +84,12 @@ class ProfileService:
         try:
             with zipfile.ZipFile(src) as z:
                 names = set(z.namelist())
-                if not {"woodwideweb.sqlite3", "backup.json"} <= names:
-                    raise FriendlyError("That file isn't a Wood Wide Web backup.")
+                if not {"woodwildweb.sqlite3", "backup.json"} <= names:
+                    raise FriendlyError("That file isn't a Wood Wild Web backup.")
                 meta = json.loads(z.read("backup.json"))
                 if meta.get("format") != BACKUP_FORMAT:
-                    raise FriendlyError("That file isn't a Wood Wide Web backup.")
-                info = z.getinfo("woodwideweb.sqlite3")
+                    raise FriendlyError("That file isn't a Wood Wild Web backup.")
+                info = z.getinfo("woodwildweb.sqlite3")
                 if info.file_size > 2 * 1024**3:
                     raise FriendlyError("That backup is too large.")
         except zipfile.BadZipFile as exc:
@@ -101,8 +101,8 @@ class ProfileService:
         """Replace the database with the backup's (PRF-05). Call with the database closed."""
         ProfileService.check_backup(src)
         with zipfile.ZipFile(src) as z, tempfile.TemporaryDirectory(dir=config.DATA_DIR) as tmp:
-            z.extract("woodwideweb.sqlite3", tmp)
-            extracted = Path(tmp) / "woodwideweb.sqlite3"
+            z.extract("woodwildweb.sqlite3", tmp)
+            extracted = Path(tmp) / "woodwildweb.sqlite3"
             con = sqlite3.connect(extracted)
             try:
                 ok = con.execute("PRAGMA integrity_check").fetchone()[0]
