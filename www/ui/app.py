@@ -127,7 +127,7 @@ class App(*_Base):
         sb = ctk.CTkFrame(self, fg_color=T.SIDEBAR, corner_radius=0, width=200)
         sb.grid(row=0, column=0, rowspan=2, sticky="nsw")
         sb.grid_propagate(False)
-        Label(sb, "Wood\nWide Web", "h2", color=T.ON_DARK, icon="tree-deciduous").pack(anchor="w", padx=18,
+        Label(sb, "Wood\nWild Web", "h2", color=T.ON_DARK, icon="tree-deciduous").pack(anchor="w", padx=18,
                                                                                        pady=(22, 18))
         self.nav_buttons = {}
         for i, (key, label) in enumerate(NAV, start=1):
