@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# One-off setup (SET-09, NFR-19). Needs internet ONCE; after this the app runs fully offline.
-#   ./setup.sh            install everything
-#   MODEL=llama3.2:3b ./setup.sh   use the faster, lighter model instead
+# Wood Wide Web setup for macOS (and Linux). Needs internet ONCE; after this the app runs fully offline.
+# Safe to run again: it skips what is already there, so re-run it after pulling new code.
+#   ./setup.sh                     install everything
+#   MODELS=gemma3:4b ./setup.sh    download only some of the models
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODEL="${MODEL:-qwen2.5:7b}"   # MODEL=llama3.2:3b ./setup.sh for the faster, lighter model
-DATA_DIR="${WWW_DATA_DIR:-$HOME/Library/Application Support/WoodWideWeb}"
+MODELS="${MODELS:-qwen2.5:7b gemma3:4b}"   # Qwen 2.5 7B + Gemma 3 4B
+# Must match _default_data_dir() in www/config.py, or the app won't find the voices.
+if [ "$(uname -s)" = "Darwin" ]; then
+  DEFAULT_DATA_DIR="$HOME/Library/Application Support/WoodWideWeb"
+else
+  DEFAULT_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/WoodWideWeb"
+fi
+DATA_DIR="${WWW_DATA_DIR:-$DEFAULT_DATA_DIR}"
 VOICES_DIR="$DATA_DIR/voices"
 PIPER_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en"
 FONT_URL="https://github.com/antijingoist/opendyslexic/raw/master/compiled"
@@ -22,12 +29,13 @@ fi
 .venv/bin/pip install -r requirements.txt
 echo "✔ Python packages installed"
 
-# 2. Ollama + model
+# 2. Ollama + models
 if ! command -v ollama >/dev/null 2>&1; then
   if command -v brew >/dev/null 2>&1; then
     brew install ollama
   else
     echo "⚠ Ollama is not installed. Download it from https://ollama.com/download and run this script again."
+    echo "  (Without it the app still works, using its offline summariser and question generator.)"
   fi
 fi
 if command -v ollama >/dev/null 2>&1; then
@@ -40,8 +48,14 @@ if command -v ollama >/dev/null 2>&1; then
     fi
     for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -m 1 http://127.0.0.1:11434/api/tags >/dev/null && break; sleep 1; done
   fi
-  ollama pull "$MODEL"
-  echo "✔ Model $MODEL ready (the app also starts Ollama by itself if it's installed but stopped)"
+  for MODEL in $MODELS; do
+    if ollama pull "$MODEL"; then
+      echo "✔ Model $MODEL ready"
+    else
+      echo "⚠ Couldn't download $MODEL. Run this script again later to retry."
+    fi
+  done
+  echo "  (the app also starts Ollama by itself if it's installed but stopped)"
 fi
 
 # 3. Piper voices (UK + US)

@@ -233,7 +233,7 @@ class DeckView(ctk.CTkFrame):
                 status = "✔ Summary written by the local AI and saved."
             elif res["engine"] == "fallback":
                 status = (f"✔ {'New version' if regenerate else 'Summary'} saved — key sentences picked from your "
-                          "slides by the offline summariser. Start Ollama for AI-written summaries.")
+                          "slides by the offline summariser. Start the local AI for AI-written summaries.")
             else:
                 status = "✔ Saved summary."
             self.sum_status.configure(text=status)

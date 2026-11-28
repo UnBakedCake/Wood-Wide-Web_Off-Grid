@@ -1,13 +1,14 @@
 # Wood Wide Web one-off setup for Windows (SET-09, NFR-19).
 # Needs internet ONCE; after this the app runs fully offline.
+# Safe to run again: it skips what is already there, so re-run it after pulling new code.
 #
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1
-#   $env:MODEL = "llama3.2:3b"; powershell -ExecutionPolicy Bypass -File .\setup.ps1   # another model
+#   $env:MODELS = "gemma3:4b"; powershell -ExecutionPolicy Bypass -File .\setup.ps1   # only some of the models
 
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
-$Model     = if ($env:MODEL) { $env:MODEL } else { "qwen2.5:7b" }   # $env:MODEL = "llama3.2:3b" for the faster, lighter model
+$Models    = if ($env:MODELS) { $env:MODELS -split "[ ,]+" } else { @("qwen2.5:7b", "gemma3:4b") }   # Qwen 2.5 7B + Gemma 3 4B
 $DataDir   = if ($env:WWW_DATA_DIR) { $env:WWW_DATA_DIR } else { Join-Path $env:APPDATA "WoodWideWeb" }
 $VoicesDir = Join-Path $DataDir "voices"
 $PiperBase = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en"
@@ -38,7 +39,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "OK  Python packages installed" -ForegroundColor Green
 
-# 2. Ollama + model -----------------------------------------------------------
+# 2. Ollama + models ----------------------------------------------------------
 if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements
@@ -46,13 +47,17 @@ if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
                     [Environment]::GetEnvironmentVariable("Path", "User")
     } else {
         Write-Host "Ollama is not installed. Download it from https://ollama.com/download/windows and run this again." -ForegroundColor Yellow
+        Write-Host "(Without it the app still works, using its offline summariser and question generator.)"
     }
 }
 if (Get-Command ollama -ErrorAction SilentlyContinue) {
     try { Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 2 | Out-Null }
     catch { Start-Process ollama -ArgumentList "serve" -WindowStyle Hidden; Start-Sleep -Seconds 4 }
-    ollama pull $Model
-    Write-Host "OK  Model $Model ready" -ForegroundColor Green
+    foreach ($Model in $Models) {
+        ollama pull $Model
+        if ($LASTEXITCODE -eq 0) { Write-Host "OK  Model $Model ready" -ForegroundColor Green }
+        else { Write-Host "Couldn't download $Model. Run this script again later to retry." -ForegroundColor Yellow }
+    }
     Write-Host "    The Ollama app starts at sign-in (tray icon); Wood Wide Web also starts it if it's stopped."
 }
 

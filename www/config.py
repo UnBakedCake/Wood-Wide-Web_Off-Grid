@@ -29,7 +29,12 @@ ASSETS_DIR = PROJECT_ROOT / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 
 OLLAMA_HOST = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "qwen2.5:7b"  # best quality on 16 GB Macs; llama3.2:3b is the fast option
+# The local models the app offers (Ollama tag -> name shown in the app). Setup downloads both.
+MODELS = {
+    "qwen2.5:7b": "Qwen 2.5 7B",  # best quality on 16 GB laptops
+    "gemma3:4b": "Gemma 3 4B",    # Google's Gemma: lighter and faster, fits 8 GB laptops
+}
+DEFAULT_MODEL = "qwen2.5:7b"
 OLLAMA_KEEP_ALIVE = "5m"  # NFR-17: model unloads after 5 minutes idle
 
 SERVICE_TYPE = "_woodwideweb._tcp.local."

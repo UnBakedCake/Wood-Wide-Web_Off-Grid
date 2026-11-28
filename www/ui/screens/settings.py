@@ -55,13 +55,14 @@ class SettingsScreen(ctk.CTkFrame):
 
     def _ai_card(self, s):
         """Model choice, low-spec mode and auto-start."""
-        ai = self._card(s, 1, 1, "🧠 Local AI (Ollama)")
+        ai = self._card(s, 1, 1, "🧠 Local AI")
         self.ai_status = Label(ai, "Checking…", "body", wrap=380)
         self.ai_status.pack(anchor="w", padx=16)
         Label(ai, "Model", "body").pack(anchor="w", padx=16, pady=(8, 0))
         r = ctk.CTkFrame(ai, fg_color="transparent")
         r.pack(fill="x", padx=12)
-        self.model_menu = Option(r, [self.core.ai.model], command=self.set_model, width=240)
+        self.model_menu = Option(r, list(config.MODELS.values()), command=self.set_model, width=240)
+        self.model_menu.set(config.MODELS.get(self.core.ai.model, self.core.ai.model))
         self.model_menu.pack(side="left", padx=4)
         Btn(r, "↻ Refresh", self.refresh_ai, "ghost", width=90).pack(side="left")
         self.low = ctk.BooleanVar(value=self.app.setting("low_spec", "0") == "1")
@@ -70,7 +71,7 @@ class SettingsScreen(ctk.CTkFrame):
         Label(ai, "For older or 8 GB laptops. Summaries pick key sentences and questions are made from key terms.",
               "small", wrap=380).pack(anchor="w", padx=16)
         self.autostart = ctk.BooleanVar(value=self.app.setting("auto_start_ai", "1") == "1")
-        Switch(ai, "Start Ollama automatically when the app opens",
+        Switch(ai, "Start the local AI automatically when the app opens",
                command=lambda: self._bool("auto_start_ai", self.autostart), variable=self.autostart).pack(
             anchor="w", padx=16, pady=(10, 2))
         Btn(ai, "Free AI memory now", self.unload, "ghost").pack(anchor="w", padx=16, pady=(10, 4))
@@ -135,9 +136,9 @@ class SettingsScreen(ctk.CTkFrame):
 
     def _about_card(self, s):
         about = self._card(s, 4, 0, "🌍 About", span=2)
-        Label(about, "Wood Wide Web works with Wi-Fi turned off. The only connections it ever makes are to Ollama "
-                     "on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
-                     "Model: Qwen2.5 7B (or Llama 3.2 3B) via Ollama. Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
+        Label(about, "Wood Wide Web works with Wi-Fi turned off. The only connections it ever makes are to the local "
+                     "AI on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
+                     "Models: Qwen 2.5 7B and Gemma 3 4B, run locally by Ollama.Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "
                      "See README and CREDITS.", "small", wrap=820).pack(anchor="w", padx=16, pady=(0, 16))
 
     def _card(self, s, row, col, title, span=1):
@@ -179,24 +180,26 @@ class SettingsScreen(ctk.CTkFrame):
     def refresh_ai(self):
         def done(st):
             if st["running"]:
-                models = st["models"] or [self.core.ai.model]
-                self.model_menu.configure(values=models)
-                self.model_menu.set(self.core.ai.model)
-                loaded = ", ".join(st["loaded"]) or "none (loads on first use)"
-                ok = "✔" if st["model_installed"] else "⚠ not installed —"
-                self.ai_status.configure(text=f"🟢 Ollama is running on localhost.\n{ok} {self.core.ai.model}"
+                name = config.MODELS.get(self.core.ai.model, self.core.ai.model)
+                self.model_menu.set(name)
+                loaded = ", ".join(config.MODELS.get(m, m) for m in st["loaded"]) or "none (loads on first use)"
+                ok = (f"✔ {name} is installed" if st["model_installed"]
+                      else f"⚠ {name} isn't downloaded yet. Run the setup script again to add it.")
+                self.ai_status.configure(text=f"🟢 The local AI is running on this laptop.\n{ok}"
                                               f"\nLoaded in memory: {loaded}")
             else:
-                self.ai_status.configure(text="⚪ Ollama isn't running. Everything still works: quizzes use saved "
-                                              "questions and new ones come from the offline generator. Start the "
-                                              "Ollama app to use the AI.")
+                self.ai_status.configure(text="⚪ The local AI isn't running. Everything still works: quizzes use "
+                                              "saved questions and new ones come from the offline generator. "
+                                              "Turn on auto-start below, or start the Ollama app, to use the AI.")
         self.app.workers.submit(lambda: self.core.ai.status(max_age=0), on_done=done)
 
-    def set_model(self, m):
+    def set_model(self, name):
+        m = next((tag for tag, n in config.MODELS.items() if n == name), name)
         self.core.ai.model = m
         self.core.ai.invalidate()
         self.core.repo.set_setting("model", m)
-        self.app.toast.show(f"Using {m} for new summaries and questions.", "ok")
+        self.app.toast.show(f"Using {name} for new summaries and questions.", "ok")
+        self.refresh_ai()
 
     def set_low(self):
         self._bool("low_spec", self.low)

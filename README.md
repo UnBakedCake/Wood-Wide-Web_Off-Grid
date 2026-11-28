@@ -11,38 +11,119 @@ Built at HackSheffield 11 for the **Off The Grid** theme.
 - **Wilderness:** study on a train, in a library dead zone or on a field trip with no signal.
 - **Privacy:** lecture notes and study data are never uploaded or sent to a third-party AI.
 
-## Install on macOS
+## Install and run
 
-```bash
-./setup.sh               # one-off, needs internet: packages, Ollama model, Piper voices, font
-.venv/bin/python main.py # then works with Wi-Fi off
+You need internet **once**, for setup. After that the app works with Wi-Fi off.
+
+One setup script installs **everything the app needs**: the Python packages from `requirements.txt`, the
+Ollama AI runtime and both AI models, the read-aloud voices, the dyslexia-friendly font and the demo decks.
+You don't need to run `pip install` yourself.
+
+### Windows 10 / 11
+
+**1. Install Python 3.10 or newer** from [python.org](https://www.python.org/downloads/windows/).
+In the installer, tick **Add python.exe to PATH** and keep **tcl/tk and IDLE** selected.
+
+**2. Open PowerShell in the project folder** and run the setup script (takes a while: the AI models are
+several GB):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-`setup.sh` installs the Python packages into `.venv`, installs Ollama with Homebrew and pulls `qwen2.5:7b`
-(set `MODEL=llama3.2:3b` for a faster, lighter model), downloads a UK and a US Piper voice, bundles the OpenDyslexic
-font and writes demo decks to `assets/demo_decks/`.
+**3. Start the app:**
 
-### Choosing a model
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+### macOS
+
+**1. Install [Homebrew](https://brew.sh)** if you don't have it (setup uses it to install Ollama).
+
+**2. Open Terminal in the project folder** and run the setup script:
+
+```bash
+./setup.sh
+```
+
+**3. Start the app:**
+
+```bash
+.venv/bin/python main.py
+```
+
+### Linux
+
+**1. Install Python with Tkinter, and Ollama** (setup can't install Ollama on Linux):
+
+```bash
+sudo apt install python3 python3-venv python3-tk
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+**2. Run the setup script**, then **3. start the app**, the same as on macOS:
+
+```bash
+./setup.sh
+.venv/bin/python main.py
+```
+
+### After pulling new code
+
+Run the setup script again. It skips anything already installed and adds whatever is new, such as a new
+Python package. If you only want to update the Python packages:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt   # Windows
+```
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt             # macOS / Linux
+```
+
+### Options and troubleshooting
+
+- **Download only one AI model:** set `MODELS` before running setup, for example
+  `$env:MODELS = "gemma3:4b"` (Windows) or `MODELS=gemma3:4b ./setup.sh` (macOS / Linux).
+- **"Running scripts is disabled"** on Windows: the `-ExecutionPolicy Bypass` in the command above
+  applies to that one run only and changes no system setting.
+- **"This Python has no Tkinter"**: reinstall Python with *tcl/tk and IDLE* ticked (Windows) or install
+  `python3-tk` (Linux).
+- **A model download failed:** setup warns and carries on. Run it again later to retry.
+- **Nearby on Windows:** the first time you turn it on, Windows Firewall asks whether Python may use the
+  network. Allow it on **Private networks**, and set your Wi-Fi or hotspot to *Private* in Windows settings,
+  because *Public* networks block discovery.
+- **No Piper voices:** read-aloud falls back to the system's built-in offline voice.
+
+## The local AI
+
+Wood Wide Web runs its AI on your laptop through [Ollama](https://ollama.com). Two models are offered:
 
 | Model | Download | Quality | Speed on a MacBook Air M4 |
 |---|---|---|---|
-| `qwen2.5:7b` (default) | 4.7 GB | Best: handles maths and formal notation | ~40 s to first summary words, ~3.5 min per 10 questions |
-| `llama3.2:3b` | 2.0 GB | Good on plain prose, weak on dense notation | ~3 s to first words, ~100 s per 10 questions |
+| **Qwen 2.5 7B** (`qwen2.5:7b`, default) | 4.7 GB | Best: handles maths and formal notation | ~40 s to first summary words, ~3.5 min per 10 questions |
+| **Gemma 3 4B** (`gemma3:4b`, Google) | 3.3 GB | Good on plain prose; lighter and faster | Not yet measured |
 
-Switch any time in *Settings → Local AI*; it lists every model you've pulled. Question generation runs in the
-background, and saved summaries and questions never wait on the model, so for a live demo generate them
-beforehand. Laptops with 8 GB of RAM should use `llama3.2:3b` or low-spec mode.
+Switch between them any time in *Settings → Local AI*. If the one you pick isn't downloaded, the card
+says so; run the setup script again to add it. Laptops with 8 GB of RAM should use Gemma 3 4B or
+**low-spec mode**, which turns the AI off and uses the offline tools only.
+
+Question generation runs in the background, and saved summaries and questions never wait on the model, so
+for a live demo generate them beforehand. The model unloads itself after 5 minutes idle, or straight away
+with *Free AI memory now*.
 
 ### Keeping the local AI running
 
-The AI features need the Ollama server running on this laptop. You normally don't have to do anything:
+You normally don't have to do anything:
 
-- `setup.sh` registers Ollama as a login service (`brew services start ollama`), so it starts with your Mac.
+- On macOS, `setup.sh` registers Ollama as a login service, so it starts with your Mac. On Windows, Ollama
+  installs as a tray app that starts when you sign in.
 - If Ollama is installed but stopped, Wood Wide Web starts it in the background when it opens
   (turn this off in *Settings → Local AI*).
-- *Settings → Local AI* shows **🟢 Ollama is running** and the model when it's working.
+- *Settings → Local AI* shows **🟢 The local AI is running** and which model is installed and loaded.
 
-To start or stop it by hand:
+To start or stop it by hand on macOS:
 
 ```bash
 brew services start ollama   # start now and at every login
@@ -50,46 +131,13 @@ brew services stop ollama    # stop it and remove it from login
 ollama serve                 # run it in this terminal only, until you close it
 ```
 
-If Ollama isn't running, everything else still works: summaries come from the offline summariser and new
-questions from the offline generator.
+On Windows, open **Ollama** from the Start menu, or quit it from its tray icon.
 
-The app still opens and works if Ollama is off, Piper is missing or there's no network: quizzes use saved
-questions, a no-AI generator writes new ones, and speech falls back to the system's own offline voice.
+### Without the AI
 
-## Install on Windows 10 / 11
-
-1. **Install Python 3.10 or newer** from [python.org](https://www.python.org/downloads/windows/).
-   In the installer, tick **Add python.exe to PATH** and keep **tcl/tk and IDLE** selected (the app's
-   window needs Tkinter). The Microsoft Store Python also works.
-2. **Get the code**: `git clone` the repo, or download the ZIP from GitHub and extract it.
-3. **Run the setup script** (needs internet once). Open PowerShell in the project folder and run:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\setup.ps1
-   ```
-
-   It creates `.venv`, installs the Python packages, installs Ollama with `winget` (or tells you where to
-   download it) and pulls `qwen2.5:7b`. It also downloads the UK and US Piper voices and the OpenDyslexic
-   font, and writes demo decks to `assets\demo_decks\`. To use another model, set it first:
-   `$env:MODEL = "llama3.2:3b"`.
-4. **Start the app** (works with Wi-Fi off from here on):
-
-   ```powershell
-   .\.venv\Scripts\python.exe main.py
-   ```
-
-Notes for Windows:
-- Your data lives in `%APPDATA%\WoodWideWeb\` (one SQLite file, audio cache and voices).
-- Ollama installs as a tray app that starts when you sign in. If it's stopped, Wood Wide Web starts it
-  when it opens (turn this off in *Settings → Local AI*). You can also open **Ollama** from the Start menu.
-  *Settings → Local AI* shows whether it's running; everything else works without it.
-- Without the Piper voices, read-aloud uses the built-in Windows voice (SAPI), still offline.
-  Pause stops the current sentence, and Resume replays that sentence from its start.
-- The first time you turn on **Nearby**, Windows Firewall asks whether Python may use the network.
-  Allow it on **Private networks** so classmates can find you. Set your hotspot or Wi-Fi to *Private*
-  in Windows settings, because *Public* networks block discovery.
-- If PowerShell refuses to run scripts, the `-ExecutionPolicy Bypass` flag above applies to this one
-  run only and changes no system setting.
+The app still opens and works if Ollama is off, Piper is missing or there's no network: summaries come
+from the offline summariser, quizzes use saved questions, a no-AI generator writes new ones, and speech
+falls back to the system's own offline voice.
 
 ## What it does
 
@@ -98,8 +146,7 @@ Notes for Windows:
 | Import | .pptx (slide text **and** speaker notes), .pdf (per page), .docx (per heading); file picker, drag and drop, whole folders; re-imports update the deck; friendly message for scanned PDFs |
 | Summaries | Whole-deck summary streamed from the local model (short / medium / detailed), per-slide summaries, key terms; every bullet links back to its slide; export to Markdown |
 | Slides | PDF decks show the real pages (drawn on this laptop with PDFium, cached); PowerPoint and Word decks show each slide as a card with its title, bullets and speaker notes; summary, key terms and questions can each be made first, independently |
-| Look and feel | One Lucide line-icon set instead of emoji, a help (?) guide and first-visit tips on every screen, hover explanations |
-| Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), retried up to 2× on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
+| Questions | JSON-mode generation, validated (4 options, 1 answer, explanation, source), the model re-answers its own question to catch wrong answers, retried on bad output, near-duplicates dropped, AI-free fallback generator, flag & replace |
 | Quiz | Shuffled options, 1–4 / A–D / Enter shortcuts, feedback with icons + words + colour, Leitner spaced repetition, review-mistakes and mixed modes, read-aloud |
 | Audio | Piper TTS, sentence-by-sentence so it starts fast, cached .wav, play/pause/stop, 0.75–1.5× speed, UK/US voices, highlighted sentence, export to a .wav for your phone |
 | Tree | Stochastic L-system drawn on a Tk Canvas, deterministic per seed, grows with every right answer, six named stages, leaves → blossom → acorns, seasons, subject-coloured branches, PNG export |
@@ -107,8 +154,20 @@ Notes for Windows:
 | Water | Drains 20/day from timestamps (no background process), Healthy → Thirsty → Wilting → Dormant, never dies, holiday mode, demo fast-forward |
 | Nearby | mDNS (`_woodwideweb._tcp`), visibility toggle, connect by IP, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
 | "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
-| Your data | One folder (`~/Library/Application Support/WoodWideWeb/` on macOS, `%APPDATA%\\WoodWideWeb\\` on Windows), one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
+| Help | Lucide line icons, a help (?) window on every screen, a "New here?" tip that stays hidden everywhere once dismissed, hover explanations |
+| Your data | One folder, one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
 | Accessibility | Text sizes, dyslexia-friendly font, light/dark, keyboard-only use, read-aloud for all study text, colour never the only signal |
+
+### Where your data lives
+
+| OS | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/WoodWideWeb/` |
+| Windows | `%APPDATA%\WoodWideWeb\` |
+| Linux | `~/.local/share/WoodWideWeb/` (or `$XDG_DATA_HOME/WoodWideWeb/`) |
+
+Set `WWW_DATA_DIR` to use another folder (handy for tests and demos). The app's log is `www.log` in the
+same folder.
 
 ## Architecture
 
@@ -118,9 +177,14 @@ The UI never touches SQLite or the model directly.
 
 ```
 main.py                 entry point
-setup.sh / setup.ps1    one-off setup (macOS / Windows)
+setup.sh / setup.ps1    one-off setup (macOS + Linux / Windows)
+requirements.txt        Python packages
 www/
-  ui/                   app shell, sidebar, theme, widgets, one file per screen
+  config.py             paths, model list, ports
+  workers.py            thread pool + result queue
+  ui/                   app.py (shell + sidebar), theme, widgets, icons, treeview,
+                        help (help window + first-visit tips), onboarding
+    screens/            home (tree), library, deck, quiz, shop, nearby, stats, settings
   services/             importer     read .pptx / .pdf / .docx into slides
                         prep         clean slide text and group it for the model
                         pages        pictures of PDF pages for the Slides tab
@@ -132,9 +196,8 @@ www/
                         quiz, economy, tts, network, studypack, profile
   tree/                 lsystem.py (geometry), render.py (Tk + Pillow painters), accessories.py
   storage/              db.py, schema.sql, repository.py (the only module with SQL)
-  workers.py            thread pool + result queue
-assets/                 fonts, demo decks
-tests/                  pytest suite + UI smoke test
+assets/                 icons (Lucide font), fonts (OpenDyslexic, fetched by setup), demo_decks
+tests/                  pytest suite, UI smoke tests, show_screen.py for screenshots
 ```
 
 The only network connections the app makes are to Ollama on `localhost:11434` and, when you switch
@@ -143,16 +206,20 @@ sharing on, to peers on private/link-local addresses. No analytics, telemetry or
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q                        # services, tree, packs, peer server
-WWW_DATA_DIR=/tmp/www-smoke .venv/bin/python tests/smoke_ui.py   # drives the real window
-WWW_DATA_DIR=/tmp/www-dialogs .venv/bin/python tests/dialogs_ui.py  # opens and answers every dialog
+.venv/bin/python -m pytest -q                                        # services, tree, packs, peer server
+WWW_DATA_DIR=/tmp/www-smoke .venv/bin/python tests/smoke_ui.py       # drives the real window
+WWW_DATA_DIR=/tmp/www-dialogs .venv/bin/python tests/dialogs_ui.py   # opens and answers every dialog
+.venv/bin/python tests/show_screen.py settings                       # open one screen, for screenshots
 ```
+
+On Windows use `.\.venv\Scripts\python.exe` and set the data folder with `$env:WWW_DATA_DIR = "..."` first.
 
 ## Demo tips
 
 - Peer-to-peer: use a phone hotspot (eduroam blocks device-to-device traffic). If discovery fails, use
   *Connect by IP* with the address shown on the other laptop's Nearby screen.
 - *Tree → ▲ Demo* (the arrow under the tree) fast-forwards the clock to show wilting; *Shop → Rain cloud* revives it.
-- Pre-generate questions before going on stage; quizzes never need the model.
+- Pre-generate summaries and questions before going on stage; quizzes never need the model. Gemma 3 4B is
+  the quicker choice if you must generate live.
 
 See [CREDITS.md](CREDITS.md) for the model, voice and font licences. Code is MIT licensed ([LICENSE](LICENSE)).
