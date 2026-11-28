@@ -156,7 +156,7 @@ falls back to the system's own offline voice.
 | Nearby | mDNS (`_woodwildweb._tcp`), visibility toggle, connect by IP (lists you on both laptops), classmates checked every 5 s and dropped after 2 missed checks, sharing pauses and resumes with your own Wi-Fi, send/pull study packs with accept prompt, schema-validated 5 MB JSON only, peer trees drawn locally, forest view with fungal threads, group quiz |
 | "The tree is the save file" | Export a study pack hidden inside a PNG of your tree (iTXt chunk); open the picture to import the deck |
 | Help | Lucide line icons, a help (?) window on every screen, a "New here?" tip that stays hidden everywhere once dismissed, hover explanations |
-| Your data | One folder, one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel |
+| Your data | One folder, one SQLite file + audio cache, backup/restore, delete everything, "Where is my data?" panel; **the tree picture is the save file**: the Tree page's Save picture (and Settings → Save backup as tree picture) hides the whole backup in the picture's pixels (2 low bits per colour, SHA-256 checked, ~1.4 MB per 1600 px picture, drawn larger if needed) and Restore backup accepts the picture. Keep it private and share it as a PNG file, since resizing or JPEG breaks it |
 | Accessibility | Text sizes, dyslexia-friendly font, light/dark, keyboard-only use, read-aloud for all study text, colour never the only signal |
 
 ### Where your data lives

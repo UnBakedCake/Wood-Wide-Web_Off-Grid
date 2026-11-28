@@ -1,16 +1,19 @@
 """Settings, AI status and data ownership (SET-*, PRF-04..07, HLT-08/09)."""
 from __future__ import annotations
 
+import datetime as dt
 import subprocess
 import sys
+from pathlib import Path
 
 import customtkinter as ctk
 
 from ... import config
 from ...services.profile import ProfileService
+from ...tree.render import tree_filename, tree_title
 from ...workers import FriendlyError
 from .. import theme as T
-from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, segmented_set
+from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, segmented_set, tip
 
 
 class SettingsScreen(ctk.CTkFrame):
@@ -131,7 +134,12 @@ class SettingsScreen(ctk.CTkFrame):
         dr.pack(fill="x", padx=12, pady=(0, 16))
         Btn(dr, "📂 Show folder", self.open_folder, "ghost").pack(side="left", padx=4)
         Btn(dr, "💾 Export backup…", self.export_backup, "secondary").pack(side="left", padx=4)
-        Btn(dr, "📥 Restore backup…", self.import_backup, "ghost").pack(side="left", padx=4)
+        tip(Btn(dr, "🌳 Save backup as tree picture…", self.export_backup_picture, "secondary"),
+            "A picture of your tree with your whole library hidden inside it. Restore from it on any laptop. "
+            "Keep it private, and send it as a file: chat apps that shrink pictures break the hidden backup."
+            ).pack(side="left", padx=4)
+        tip(Btn(dr, "📥 Restore backup…", self.import_backup, "ghost"),
+            "Restore from a .wwwbackup file or a tree picture made here.").pack(side="left", padx=4)
         Btn(dr, "🗑 Delete all my data", self.delete_all, "danger").pack(side="right", padx=4)
 
     def _about_card(self, s):
@@ -272,22 +280,47 @@ class SettingsScreen(ctk.CTkFrame):
             self.app.run("backup", self.core.profile.export_backup, path,
                          on_done=lambda p: self.app.toast.show(f"Backup saved to {p}", "ok"))
 
-    def import_backup(self):
-        path = ctk.filedialog.askopenfilename(filetypes=[("Wood Wild Web backup", "*.wwwbackup")])
+    def export_backup_picture(self):
+        """The tree picture is the save file: the whole backup is hidden in its pixels."""
+        person = self.app.setting("display_name", "")
+        path = ctk.filedialog.asksaveasfilename(
+            defaultextension=".png", filetypes=[("PNG picture", "*.png")],
+            initialfile=tree_filename(person).replace(".png", " (backup).png"))
         if not path:
             return
-        try:
-            ProfileService.check_backup(path)
-        except FriendlyError as exc:
-            self.app.toast.show(str(exc), "error")
+        scene = self.app.tree_scene()
+        self.app.run("backup-picture", self.core.profile.export_backup_picture, path, scene, tree_title(person),
+                     on_done=lambda p: self.app.toast.show(
+                         f"Backup hidden in your tree picture: {p}. Keep it private — it holds your whole "
+                         "library.", "ok", 8000))
+
+    def import_backup(self):
+        path = ctk.filedialog.askopenfilename(filetypes=[("Backup or tree picture", "*.wwwbackup *.png"),
+                                                         ("All files", "*")])
+        if not path:
             return
-        if not confirm(self, "Restore backup?", "This replaces everything on this device with the backup, then "
-                                                "restarts the app.", ok="Restore", danger=True):
+        from_picture = Path(path).suffix.lower() == ".png"
+        unpacked = config.DATA_DIR / "restore-from-picture.wwwbackup"
+        try:
+            if from_picture:
+                path = ProfileService.backup_from_picture(path, unpacked)
+            meta = ProfileService.check_backup(path)
+        except FriendlyError as exc:
+            unpacked.unlink(missing_ok=True)
+            self.app.toast.show(str(exc), "error", 7000)
+            return
+        when = dt.datetime.fromtimestamp(meta.get("created_at", 0)).strftime("%d %b %Y, %H:%M")
+        source = "tree picture" if from_picture else "backup"
+        if not confirm(self, "Restore backup?", f"This {source} was saved on {when}. Restoring replaces everything "
+                                                "on this device with it, then restarts the app.",
+                       ok="Restore", danger=True):
+            unpacked.unlink(missing_ok=True)
             return
         self.app.core.close()
         try:
             ProfileService.restore_backup_file(path)
         finally:
+            unpacked.unlink(missing_ok=True)
             self.app.restart()
 
     def delete_all(self):

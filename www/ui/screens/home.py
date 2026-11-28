@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from ...services import economy as eco
 from ...workers import FriendlyError
-from ...tree.render import render_png, tree_filename, tree_title
+from ...tree.render import tree_filename, tree_title
 from .. import theme as T
 from ..treeview import TreeView
 from ..widgets import Btn, Card, Label, tip
@@ -36,7 +36,9 @@ class HomeScreen(ctk.CTkFrame):
         self.name_l.pack(anchor="w")
         self.status_l = Label(names, "", "body", color=T.MUTED, wrap=720)
         self.status_l.pack(anchor="w")
-        tip(Btn(head, "🖼 Save picture", self.export_png, "ghost"), "Save your tree as a PNG image.").pack(
+        tip(Btn(head, "🖼 Save picture", self.export_png, "ghost"),
+            "Save your tree as a PNG with your whole library hidden inside it, so the picture is also your "
+            "backup (Settings → Restore backup). Keep it private.").pack(
             side="right")
         tip(Btn(head, "❓ Start a quiz", lambda: app.show("quiz")),
             "Right answers grow your tree and earn acorns.").pack(side="right", padx=8)
@@ -172,8 +174,8 @@ class HomeScreen(ctk.CTkFrame):
         if not path:
             return
         scene = self.app.tree_scene()
-
-        def work():
-            render_png(scene, 1600, caption=tree_title(person)).save(path)
-            return path
-        self.app.run("png", work, on_done=lambda p: self.app.toast.show(f"Saved your tree to {p}", "ok"))
+        # the picture is the save file: the whole backup is hidden in its pixels
+        self.app.run("png", self.app.core.profile.export_backup_picture, path, scene, tree_title(person),
+                     on_done=lambda p: self.app.toast.show(
+                         f"Saved your tree to {p}. It also holds your whole library as a backup, so keep it "
+                         "private.", "ok", 8000))

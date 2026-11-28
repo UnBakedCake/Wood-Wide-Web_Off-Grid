@@ -17,7 +17,10 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
                               "tree getting thirsty, then reset it. Its test cheats add free acorns, grow the "
                               "tree to its next stage, wilt it, or shrink it back to a seed (decorations come "
                               "off, but you keep them)."),
-            ("Export", "Save a picture of your tree as a PNG to share."),
+            ("Save picture", "Saves a picture of your tree with your whole library hidden inside it, so the "
+                             "picture is also your backup: Settings → Restore backup brings everything back "
+                             "from it. Keep it private, and send it as a file, since chat apps that shrink "
+                             "pictures break the backup."),
         ],
     ),
     "library": (
@@ -93,6 +96,9 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
             ("Voice", "Pick a voice and reading speed for read-aloud."),
             ("Your data", "Everything is stored in one folder on this laptop. Back it up, restore it or delete "
                           "it all here."),
+            ("Tree picture backup", "Save backup as tree picture hides your whole library inside a picture of "
+                                    "your tree. Restore backup on any laptop brings it all back from that picture. "
+                                    "Keep it private, and send it as a file: chat apps that shrink pictures break it."),
         ],
     ),
 }

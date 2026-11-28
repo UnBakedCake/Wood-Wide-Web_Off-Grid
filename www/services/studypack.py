@@ -274,7 +274,12 @@ def read_png_pack(path: str | Path) -> dict:
     with Image.open(path) as img:
         if img.format != "PNG":
             raise PackError("That image isn't a PNG.")
-        payload = img.info.get(PNG_KEY) or (getattr(img, "text", {}) or {}).get(PNG_KEY)
+        text = getattr(img, "text", {}) or {}
+        payload = img.info.get(PNG_KEY) or text.get(PNG_KEY)
+        is_backup = str(text.get("Comment", "")).startswith("Wood Wild Web backup")
+    if not payload and is_backup:
+        raise PackError("This tree picture is a whole-library backup, not a study pack. To restore it, use "
+                        "Settings → Restore backup.")
     if not payload:
         raise PackError("That picture doesn't contain a Wood Wild Web study pack.")
     try:

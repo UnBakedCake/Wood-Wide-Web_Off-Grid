@@ -415,3 +415,45 @@ def test_pdf_pages_render_and_cache(core, files, tmp_path):
     assert core.pages.render(r.deck_id).keys() == paths.keys()
     pptx = core.importer.import_file(files["pptx"])
     assert core.pages.status(pptx.deck_id) == "text_only"
+
+
+def test_backup_hidden_in_tree_picture(core, files, tmp_path):
+    """The tree picture is the save file: a whole backup hidden in its pixels restores exactly."""
+    import pytest
+    from PIL import Image
+    from www.services import treepic
+    from www.services.profile import ProfileService
+    from www.services.studypack import PackError
+    from www.workers import FriendlyError
+    r = core.importer.import_file(files["pptx"])
+    core.study.generate_questions(r.deck_id, 5)
+    scene_state = core.economy.state()
+    from www.tree.render import Scene
+    scene = Scene(scene_state.seed, scene_state.growth_points, scene_state.health, scene_state.stage,
+                  scene_state.equipped, scene_state.subject_growth)
+    pic = core.profile.export_backup_picture(tmp_path / "tree.jpg", scene, "Sam's Wood Wild Web Tree")
+    assert pic.suffix == ".png"  # never a lossy format
+    with Image.open(pic) as img:
+        assert img.size[0] == 1600
+    unpacked = ProfileService.backup_from_picture(pic, tmp_path / "out.wwwbackup")
+    assert ProfileService.check_backup(unpacked)["format"] == "woodwildweb.backup"
+    with pytest.raises(PackError, match="whole-library backup"):  # dropped in the Library by mistake
+        core.packs.load_file(pic)
+    # a resized copy (as chat apps do) is reported as damaged, never restored wrongly
+    with Image.open(pic) as img:
+        img.resize((800, 608)).save(tmp_path / "shrunk.png")
+    with pytest.raises(FriendlyError):
+        ProfileService.backup_from_picture(tmp_path / "shrunk.png", tmp_path / "x.wwwbackup")
+    # an ordinary picture has nothing hidden in it
+    Image.new("RGB", (400, 300), "white").save(tmp_path / "plain.png")
+    with pytest.raises(FriendlyError, match="doesn't have a backup"):
+        ProfileService.backup_from_picture(tmp_path / "plain.png", tmp_path / "y.wwwbackup")
+    assert treepic.capacity(1600, 1216) > 1_000_000
+    # restoring brings the questions back
+    deck_count = len(core.repo.list_decks())
+    core.close()
+    ProfileService.restore_backup_file(unpacked)
+    from www.services import Core
+    again = Core()
+    assert len(again.repo.list_decks()) == deck_count and len(again.repo.list_questions(r.deck_id)) == 5
+    again.close()

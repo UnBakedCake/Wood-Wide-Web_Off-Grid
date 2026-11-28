@@ -11,8 +11,11 @@ from pathlib import Path
 
 from .. import __version__, config
 from ..workers import FriendlyError
+from . import treepic
 
 BACKUP_FORMAT = "woodwildweb.backup"
+PICTURE_WIDTHS = (1600, 2200, 3000, 4000)  # a bigger backup is hidden in a bigger picture
+PICTURE_NOTE = "Wood Wild Web backup: this picture holds a whole study library. Keep it private."
 
 
 def folder_size(path: Path) -> int:
@@ -76,6 +79,46 @@ class ProfileService:
             with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
                 z.write(snap, "woodwildweb.sqlite3")
                 z.writestr("backup.json", json.dumps(meta, indent=2))
+        return dest
+
+    def export_backup_picture(self, dest: str | Path, scene, caption: str) -> Path:
+        """The whole backup hidden in the pixels of a picture of the tree (PNG only: JPEG would destroy it)."""
+        from ..tree.render import render_png
+        dest = Path(dest)
+        if dest.suffix.lower() != ".png":
+            dest = dest.with_suffix(".png")
+        with tempfile.TemporaryDirectory(dir=config.DATA_DIR) as tmp:
+            payload = self.export_backup(Path(tmp) / "picture.wwwbackup").read_bytes()
+        for width in PICTURE_WIDTHS:
+            img = render_png(scene, width, caption=caption)
+            if len(payload) <= treepic.capacity(*img.size):
+                break
+        else:
+            raise FriendlyError("Your library is too big to hide in a picture. Use Export backup instead.")
+        from PIL.PngImagePlugin import PngInfo
+        info = PngInfo()
+        info.add_text("Comment", PICTURE_NOTE)
+        treepic.hide(img, payload).save(dest, pnginfo=info)
+        return dest
+
+    @staticmethod
+    def backup_from_picture(src: str | Path, dest: str | Path) -> Path:
+        """Take the backup hidden in a tree picture out to dest (a .wwwbackup file) and check it."""
+        from PIL import Image, UnidentifiedImageError
+        try:
+            with Image.open(src) as img:
+                payload = treepic.reveal(img)
+        except treepic.DamagedPicture as exc:
+            raise FriendlyError("The backup hidden in this picture is damaged — it was probably resized or "
+                                "converted (for example by a chat app). Use the original PNG file.") from exc
+        except (OSError, UnidentifiedImageError) as exc:
+            raise FriendlyError("That picture couldn't be opened.") from exc
+        if payload is None:
+            raise FriendlyError("This picture doesn't have a backup hidden in it. Make one in Settings → "
+                                "Save backup as tree picture.")
+        dest = Path(dest)
+        dest.write_bytes(payload)
+        ProfileService.check_backup(dest)
         return dest
 
     @staticmethod
