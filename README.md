@@ -220,6 +220,8 @@ On Windows use `.\.venv\Scripts\python.exe` and set the data folder with `$env:W
 - Peer-to-peer: use a phone hotspot (eduroam blocks device-to-device traffic). If discovery fails, use
   *Connect by IP* with the address shown on the other laptop's Nearby screen.
 - *Tree → ▲ Demo* (the arrow under the tree) fast-forwards the clock to show wilting; *Shop → Rain cloud* revives it.
+- The same panel has test cheats: **+100 / +1,000 acorns**, **Grow to next stage** (Seed → … → Ancient tree)
+  and **Back to seed** (keeps acorns and items). Free acorns are logged as "Demo: free acorns".
 - Pre-generate summaries and questions before going on stage; quizzes never need the model. Gemma 3 4B is
   the quicker choice if you must generate live.
 

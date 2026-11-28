@@ -313,6 +313,18 @@ class Repository:
         with self.db.tx() as c:
             c.execute("UPDATE tree SET holiday_until=? WHERE id=1", (until,))
 
+    def demo_add_acorns(self, amount: int, reason: str) -> None:
+        """Demo/testing only: credit acorns through the ledger, so the balance stays its sum (ECO-11)."""
+        with self.db.tx() as c:
+            c.execute("INSERT INTO ledger(delta,reason,created_at) VALUES(?,?,?)", (amount, reason, self.now()))
+
+    def demo_set_growth(self, points: int) -> None:
+        """Demo/testing only: set the tree's growth directly. Back to 0 also clears subject colours."""
+        with self.db.tx() as c:
+            c.execute("UPDATE tree SET growth_points=? WHERE id=1", (max(0, points),))
+            if points <= 0:
+                c.execute("DELETE FROM subject_growth")
+
     def subject_growth(self) -> dict[str, int]:
         return {r["subject"]: r["points"] for r in self.db.query("SELECT * FROM subject_growth")}
 

@@ -7,6 +7,7 @@ import datetime as dt
 import customtkinter as ctk
 
 from ...services import economy as eco
+from ...workers import FriendlyError
 from ...tree.render import render_png, tree_filename, tree_title
 from .. import theme as T
 from ..treeview import TreeView
@@ -49,7 +50,7 @@ class HomeScreen(ctk.CTkFrame):
         """Demo time controls, folded away behind an arrow at the bottom of the tree."""
         self.demo_open = False
         self.demo_b = tip(Btn(self, "▲  Demo", self.toggle_demo, "ghost", width=130),
-                          "Fast-forward the app's clock to show the tree getting thirsty.")
+                          "Demo and testing tools: fast-forward the clock, add acorns, grow the tree.")
         self.demo_b.grid(row=2, column=0, pady=(0, 10))
         self.demo = Card(self.tree, corner_radius=0, border_width=2)  # square: it sits on the drawing
         Label(self.demo, "⏩ Demo time controls", "h3").pack(anchor="w", padx=16, pady=(12, 0))
@@ -62,12 +63,30 @@ class HomeScreen(ctk.CTkFrame):
                 width=80).pack(side="left", padx=2)
         Btn(r, "Reset clock", self.reset_clock, "ghost", width=100).pack(side="left", padx=2)
         self.clock_l = Label(self.demo, "", "small")
-        self.clock_l.pack(anchor="w", padx=16, pady=(0, 12))
+        self.clock_l.pack(anchor="w", padx=16, pady=(0, 4))
+
+        ctk.CTkFrame(self.demo, fg_color=T.BORDER, height=1).pack(fill="x", padx=16, pady=(4, 0))
+        Label(self.demo, "🧪 Test cheats", "h3").pack(anchor="w", padx=16, pady=(10, 0))
+        Label(self.demo, "For testing the shop and the tree's stages. Free acorns show in your history as "
+                         "“Demo: free acorns”.", "small", wrap=380).pack(anchor="w", padx=16)
+        r2 = ctk.CTkFrame(self.demo, fg_color="transparent")
+        r2.pack(fill="x", padx=12, pady=(8, 2))
+        for n in (100, 1000):
+            tip(Btn(r2, f"+{n:,} acorns", lambda n=n: self.cheat_acorns(n), "secondary", width=120),
+                f"Add {n:,} acorns to spend in the Shop.").pack(side="left", padx=2)
+        r3 = ctk.CTkFrame(self.demo, fg_color="transparent")
+        r3.pack(fill="x", padx=12, pady=(4, 14))
+        self.grow_b = tip(Btn(r3, "🌱 Grow to next stage", self.cheat_grow, width=180),
+                          "Jump straight to the next stage: Seed → Sprout → Sapling → … → Ancient tree.")
+        self.grow_b.pack(side="left", padx=2)
+        tip(Btn(r3, "Back to seed", self.cheat_reset, "ghost", width=110),
+            "Shrink the tree back to a seed to watch it grow again. Acorns and items are kept.").pack(
+            side="left", padx=2)
 
     def toggle_demo(self):
         self.demo_open = not self.demo_open
         if self.demo_open:
-            self.demo.place(relx=0.5, rely=1.0, y=-8, anchor="s")
+            self.demo.place(relx=0.0, rely=1.0, x=8, y=-8, anchor="sw")  # in the corner: the tree stays in view
             self.demo.lift()
             self.demo_b.configure(text="▼  Hide demo")
         else:
@@ -109,6 +128,27 @@ class HomeScreen(ctk.CTkFrame):
         after = self.app.core.economy.state()
         self.app.toast.show(f"Jumped {days} day{'s' if days > 1 else ''} ahead. Water is now {after.water:.0f}."
                             + (f" The tree is now {after.health.lower()}." if after.health != before else ""))
+
+    # ------------------------------------------------------------ cheats
+    def cheat_acorns(self, n):
+        bal = self.app.core.economy.cheat_acorns(n)
+        self.refresh()
+        self.app.toast.show(f"+{n:,} acorns. You now have {bal:,}.", "ok")
+
+    def cheat_grow(self):
+        before = self.app.core.economy.state().growth_points
+        try:
+            stage = self.app.core.economy.cheat_grow()
+        except FriendlyError as exc:
+            self.app.toast.show(str(exc), "info")
+            return
+        self.refresh(animate_from=before)
+        self.app.toast.show(f"Your tree is now a {stage}!", "ok")
+
+    def cheat_reset(self):
+        self.app.core.economy.cheat_reset_growth()
+        self.refresh()
+        self.app.toast.show("Back to a seed. Acorns and items are kept.")
 
     def reset_clock(self):
         self.app.core.economy.reset_clock()

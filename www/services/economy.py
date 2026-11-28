@@ -207,6 +207,25 @@ class Economy:
         if t:
             self.repo.set_water(t["water"], self.repo.now())
 
+    # ------------------------------------------------- demo / testing cheats
+    def cheat_acorns(self, amount: int) -> int:
+        """Demo control: free acorns for testing the shop. Logged in the ledger as a demo entry."""
+        self.repo.demo_add_acorns(amount, "Demo: free acorns")
+        return self.repo.balance()
+
+    def cheat_grow(self) -> str:
+        """Demo control: grow straight to the next stage. Returns the new stage name."""
+        gp = self.repo.get_tree()["growth_points"]
+        nxt = next_stage(gp)
+        if nxt is None:
+            raise FriendlyError("Your tree is already an Ancient tree — it can't grow any further.")
+        self.repo.demo_set_growth(gp + nxt[1])
+        return nxt[0]
+
+    def cheat_reset_growth(self) -> None:
+        """Demo control: back to a seed, to watch it grow again. Acorns and items are kept."""
+        self.repo.demo_set_growth(0)
+
     def set_holiday(self, days: int) -> None:
         self.apply_drain()
         self.repo.set_holiday(self.repo.now() + days * 86400 if days > 0 else 0)

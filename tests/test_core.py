@@ -328,6 +328,21 @@ def test_peer_server_offer_and_tree(core, files):
         srv.shutdown()
 
 
+def test_demo_cheats(core):
+    """Demo cheats: acorns go through the ledger; growth steps through every stage, then stops."""
+    from www.services import economy as eco
+    eco_ = core.economy
+    start = core.repo.balance()
+    assert eco_.cheat_acorns(1000) == start + 1000
+    assert eco_.rebuild_balance_check()["balance"] == core.repo.balance()  # still the ledger's sum
+    names = [eco_.cheat_grow() for _ in range(len(eco.STAGES) - 1)]
+    assert names == [n for n, _ in eco.STAGES[1:]]
+    with pytest.raises(Exception):
+        eco_.cheat_grow()  # already Ancient
+    eco_.cheat_reset_growth()
+    assert eco_.state().stage_name == "Seed" and core.repo.balance() == start + 1000
+
+
 def test_silent_classmate_is_dropped(core, monkeypatch):
     """A laptop that loses Wi-Fi never says goodbye: it must disappear after MISSES_TO_DROP checks,
     and the classmate's own id must match, so the list is the same on every device."""
