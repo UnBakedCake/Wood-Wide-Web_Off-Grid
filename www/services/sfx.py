@@ -19,7 +19,13 @@ _current_sound = None
 _current_channel = None
 
 
+_mixer_broken = False  # set once pygame's mixer has failed, so it isn't retried (and logged) every sound
+
+
 def _init_mixer() -> bool:
+    global _mixer_broken
+    if _mixer_broken:
+        return False
     try:
         import pygame
 
@@ -29,8 +35,28 @@ def _init_mixer() -> bool:
         return True
 
     except Exception as exc:
-        log.warning("Could not initialise audio mixer: %s", exc)
+        log.warning("Could not initialise audio mixer, using a command-line player instead: %s", exc)
+        _mixer_broken = True
         return False
+
+
+def length_ms(path: Path | str) -> Optional[int]:
+    """How long a sound lasts, in milliseconds, or None if it can't be told."""
+    if _init_mixer():
+        try:
+            import pygame
+            return int(pygame.mixer.Sound(str(path)).get_length() * 1000)
+        except Exception as exc:
+            log.warning("Could not read the length of %s: %s", path, exc)
+    if shutil.which("afinfo"):  # macOS, without pygame's mixer
+        try:
+            out = subprocess.run(["afinfo", str(path)], capture_output=True, text=True, timeout=5).stdout
+            for line in out.splitlines():
+                if "estimated duration" in line:
+                    return int(float(line.split(":")[1].split()[0]) * 1000)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            log.warning("afinfo could not read %s: %s", path, exc)
+    return None
 
 
 def play(path: Path | str) -> bool:

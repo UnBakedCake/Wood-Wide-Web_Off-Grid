@@ -7,5 +7,6 @@ ollama>=0.4
 piper-tts>=1.3
 zeroconf>=0.130
 Pillow>=10.0
+pygame-ce>=2.5  # music and sound effects; pygame-ce, not pygame, has audio on Python 3.14 (import pygame works the same)
 tkinterdnd2>=0.4
 pytest>=8.0

@@ -217,11 +217,14 @@ def test_chop_down_frames(core):
         assert Image.open(ASSETS_DIR / "easter" / name).mode == "RGBA"
 
 
-def test_meme_sound_is_a_playable_wav():
-    import wave
-    from www.config import ASSETS_DIR
-    with wave.open(str(ASSETS_DIR / "easter" / "meme.wav"), "rb") as w:  # winsound and aplay only play plain PCM .wav
-        assert w.getnframes() > 0
+def test_easter_egg_sounds_are_mp3s():
+    """Every clip the lumberjack easter egg plays exists and is a real MP3 (ID3 tag or MPEG frame)."""
+    from www.ui import lumberjack
+    clips = [v for k, v in vars(lumberjack).items() if k.endswith(("_SOUND", "_MUSIC")) and isinstance(v, Path)]
+    assert clips
+    for clip in clips:
+        head = clip.read_bytes()[:3]
+        assert head == b"ID3" or (head[0] == 0xFF and head[1] & 0xE0 == 0xE0), clip
 
 
 def test_sfx_plays_and_stops(tmp_path, monkeypatch):
@@ -240,16 +243,50 @@ def test_sfx_plays_and_stops(tmp_path, monkeypatch):
             self.killed = True
 
     monkeypatch.setattr(sfx, "IS_WINDOWS", False)
+    monkeypatch.setattr(sfx, "_init_mixer", lambda: False)  # test the command-line player, not pygame
     monkeypatch.setattr(sfx.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "aplay" else None)
     monkeypatch.setattr(sfx.subprocess, "Popen", FakeProc)
     from www.config import ASSETS_DIR
-    clip = ASSETS_DIR / "easter" / "meme.wav"
+    clip = ASSETS_DIR / "easter" / "it_must_be_your_problem.mp3"
     assert sfx.play(clip) is True
     assert started == [["/usr/bin/aplay", str(clip)]]
     proc = sfx._proc
     sfx.stop()
     assert proc.killed and sfx._proc is None
-    assert sfx.play(tmp_path / "nope.wav") is False  # a missing file is silent, not an error
+    assert sfx.play(tmp_path / "nope.mp3") is False  # a missing file is silent, not an error
+
+
+def test_background_music_falls_back_to_a_player(monkeypatch):
+    """Without pygame's mixer, the music loops through a command-line player, and stop() ends it."""
+    import threading
+    from www.services import background_music as bm
+    from www.config import ASSETS_DIR
+    started, done = [], threading.Event()
+
+    class FakeProc:
+        def __init__(self, cmd, **_):
+            started.append(cmd)
+            self.ended = threading.Event()
+
+        def wait(self):
+            done.set()
+            self.ended.wait(2)
+
+        def poll(self):
+            return 0 if self.ended.is_set() else None
+
+        def terminate(self):
+            self.ended.set()
+
+    monkeypatch.setattr(bm, "pygame", None)
+    monkeypatch.setattr(bm.sys, "platform", "darwin")
+    monkeypatch.setattr(bm.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "afplay" else None)
+    monkeypatch.setattr(bm.subprocess, "Popen", FakeProc)
+    track = ASSETS_DIR / "music" / "background.mp3"
+    assert bm.play(track, volume=0.25) is True
+    assert done.wait(2) and started[0] == ["afplay", "-v", "0.25", str(track)]
+    bm.stop()
+    assert bm._stop.is_set() and bm._proc.poll() == 0
 
 
 def test_shop_balance_never_negative(core):

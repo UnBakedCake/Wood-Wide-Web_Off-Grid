@@ -8,12 +8,10 @@ tree really topples. Siobhan herself is two canvas images (body, and an axe arm 
 the shoulder) built by assets/easter/build_sprites.py."""
 from __future__ import annotations
 
-import pygame
 import dataclasses
 import math
 import random
 from typing import Callable, Iterator
-from ..services import background_music, sfx
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageTk
 
@@ -350,19 +348,10 @@ class ChopDown:
         
         for pop in POP:  # you complain...
             self._you_say(COMPLAINT, pop)
-        # Wait for the MP3 to finish before Siobhan responds
-        try:
-            pygame.mixer.init()
-            sound = pygame.mixer.Sound(str(COMPLAINT_SOUND))
-            duration_ms = sound.get_length() * 1000
-
-            # The bubble animation already took 160 ms
-            remaining_ms = max(0, int(duration_ms - 160))
-            yield remaining_ms
-
-        except Exception as exc:
-            print(f"Could not determine complaint audio duration: {exc}")
-            yield 2600  # fallback wait
+            yield 40
+        # let the clip finish before Siobhan answers (the bubble's pop already took 160 ms)
+        duration = sfx.length_ms(COMPLAINT_SOUND)
+        yield max(0, duration - 160) if duration is not None else 2600
 
         sfx.play(MEME_SOUND)  # the meme comes with sound
         for pop in POP:  # ...and she answers with the meme

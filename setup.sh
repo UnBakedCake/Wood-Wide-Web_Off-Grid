@@ -26,6 +26,8 @@ if [ ! -d .venv ]; then
   "$PY" -m venv .venv
 fi
 .venv/bin/pip install --upgrade pip >/dev/null
+# plain pygame has no audio on Python 3.14 and clashes with pygame-ce, so remove it if present
+.venv/bin/pip uninstall -y pygame >/dev/null 2>&1 || true
 .venv/bin/pip install -r requirements.txt
 echo "✔ Python packages installed"
 

@@ -31,6 +31,8 @@ if (-not (Test-Path ".venv")) {
 }
 $VenvPy = ".\.venv\Scripts\python.exe"
 & $VenvPy -m pip install --upgrade pip | Out-Null
+# plain pygame has no audio on Python 3.14 and clashes with pygame-ce, so remove it if present
+try { & $VenvPy -m pip uninstall -y pygame *> $null } catch { }  # not installed is fine
 & $VenvPy -m pip install -r requirements.txt
 & $VenvPy -c "import tkinter" 2>$null
 if ($LASTEXITCODE -ne 0) {
