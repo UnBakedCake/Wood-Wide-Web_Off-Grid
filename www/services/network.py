@@ -75,14 +75,24 @@ def _own_subnets() -> list:
 _SUBNETS: dict = {"t": 0.0, "nets": []}
 
 
+def _campus_blocks(nets: list) -> list:
+    """The /16 around each public subnet we're on. University Wi-Fi such as eduroam hands out public
+    addresses and spreads people over many small subnets (143.167.108.0/22, 143.167.116.0/22, ...),
+    so a classmate in the same building is often on a neighbouring subnet of the same /16."""
+    return [n.supernet(new_prefix=16) for n in nets
+            if n.version == 4 and n.prefixlen > 16 and not (n.is_private or n.is_link_local or n.is_loopback)]
+
+
 def own_subnets() -> list:
     if time.time() - _SUBNETS["t"] > 30:
-        _SUBNETS["nets"], _SUBNETS["t"] = _own_subnets(), time.time()
+        nets = _own_subnets()
+        _SUBNETS["nets"], _SUBNETS["t"] = nets + _campus_blocks(nets), time.time()
     return _SUBNETS["nets"]
 
 
 def is_local_address(ip: str) -> bool:
-    """Private, link-local, loopback, or on one of this device's own subnets (NET-09)."""
+    """Private, link-local, loopback, or on this device's own network (NET-09): its subnets, plus the
+    whole /16 when that network uses public addresses, as university Wi-Fi does."""
     try:
         a = ipaddress.ip_address(ip)
     except ValueError:
@@ -439,7 +449,8 @@ class NetworkService:
         host, _, port = address.partition(":")
         port_i = int(port) if port.isdigit() else config.DEFAULT_PORT
         if not is_local_address(host):
-            raise FriendlyError("Only addresses on your own local network are allowed.")
+            raise FriendlyError("Only addresses on your own network are allowed: home Wi-Fi addresses "
+                                "(like 192.168.x.x) or ones on the same university network as you.")
         hello = None
         last = None
         ports = [port_i] if port else list(range(config.DEFAULT_PORT, config.DEFAULT_PORT + 10))

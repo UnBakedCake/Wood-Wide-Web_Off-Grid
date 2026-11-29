@@ -328,6 +328,22 @@ def test_ground_colour_follows_water_except_in_snow():
         assert ground_colour(Scene(seed=1, growth_points=50, season="winter", health=health)) == SNOW
 
 
+def test_classmates_on_other_eduroam_subnets_count_as_local(monkeypatch):
+    """eduroam gives public addresses on many small subnets: a classmate on a neighbouring subnet of
+    the same university block can connect; addresses outside it, or out on the internet, cannot."""
+    import ipaddress
+    from www.services import network as net
+    monkeypatch.setattr(net, "_own_subnets", lambda: [ipaddress.ip_network("143.167.108.0/22")])
+    monkeypatch.setitem(net._SUBNETS, "t", 0.0)
+    assert net.is_local_address("143.167.110.9")  # same subnet
+    assert net.is_local_address("143.167.117.137")  # another subnet, same university
+    assert not net.is_local_address("143.168.0.1") and not net.is_local_address("8.8.8.8")
+    assert net.is_local_address("192.168.1.20")  # home Wi-Fi addresses always count
+    monkeypatch.setattr(net, "_own_subnets", lambda: [ipaddress.ip_network("192.168.1.0/24")])
+    monkeypatch.setitem(net._SUBNETS, "t", 0.0)
+    assert not net.is_local_address("143.167.117.137")  # at home, the university isn't local
+
+
 def test_shop_balance_never_negative(core):
     from www.workers import FriendlyError
     with pytest.raises(FriendlyError):
