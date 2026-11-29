@@ -34,9 +34,27 @@ $VenvPy = ".\.venv\Scripts\python.exe"
 # plain pygame has no audio on Python 3.14 and clashes with pygame-ce, so remove it if present
 try { & $VenvPy -m pip uninstall -y pygame *> $null } catch { }  # not installed is fine
 & $VenvPy -m pip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Some Python packages failed to install (see the messages above). Check your internet connection and run this again." -ForegroundColor Red
+    exit 1
+}
 & $VenvPy -c "import tkinter" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "This Python has no Tkinter. Reinstall Python from python.org with 'tcl/tk and IDLE' ticked." -ForegroundColor Red
+    exit 1
+}
+# Removing plain pygame also deletes files pygame-ce shares with it: if pygame won't load, reinstall pygame-ce
+& $VenvPy -c "import pygame.mixer" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    & $VenvPy -m pip install --force-reinstall --no-deps "pygame-ce>=2.5" | Out-Null
+}
+# Make sure every package the app imports is really there (catches a missed requirement early).
+# Windows Smart App Control can block a newly downloaded DLL the very first time it loads, so try twice.
+$Check = "import customtkinter, pptx, pypdf, pypdfium2, docx, ollama, zeroconf, PIL, tkinterdnd2, pygame.mixer"
+& $VenvPy -c $Check 2>$null
+if ($LASTEXITCODE -ne 0) { Start-Sleep -Seconds 3; & $VenvPy -c $Check 2>$null }
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "A Python package is missing after install. Run: .\.venv\Scripts\python.exe -m pip install -r requirements.txt" -ForegroundColor Red
     exit 1
 }
 Write-Host "OK  Python packages installed" -ForegroundColor Green

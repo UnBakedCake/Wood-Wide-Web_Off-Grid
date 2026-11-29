@@ -29,6 +29,15 @@ fi
 # plain pygame has no audio on Python 3.14 and clashes with pygame-ce, so remove it if present
 .venv/bin/pip uninstall -y pygame >/dev/null 2>&1 || true
 .venv/bin/pip install -r requirements.txt
+# Removing plain pygame also deletes files pygame-ce shares with it: if pygame won't load, reinstall pygame-ce
+if ! .venv/bin/python -c "import pygame.mixer" 2>/dev/null; then
+  .venv/bin/pip install --force-reinstall --no-deps "pygame-ce>=2.5" >/dev/null
+fi
+# Make sure every package the app imports is really there (catches a missed requirement early)
+if ! .venv/bin/python -c "import tkinter, customtkinter, pptx, pypdf, pypdfium2, docx, ollama, zeroconf, PIL, tkinterdnd2, pygame.mixer" 2>/dev/null; then
+  echo "✘ A Python package (or Tkinter) is missing. Run: .venv/bin/python -m pip install -r requirements.txt"
+  exit 1
+fi
 echo "✔ Python packages installed"
 
 # 2. Ollama + models
