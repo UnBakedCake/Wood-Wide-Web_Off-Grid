@@ -24,6 +24,7 @@ class TreeView(ctk.CTkFrame):
         self._fx_jobs: list = []
         self.last_ms = 0.0
         self.geom = None
+        self.busy = False  # True while the lumberjack easter egg owns the canvas
         self.canvas.bind("<Configure>", self._on_resize)
 
     def _on_resize(self, _e=None):
@@ -37,7 +38,7 @@ class TreeView(ctk.CTkFrame):
 
     def redraw(self, t: float = 0.0) -> None:
         self._resize_job = None
-        if self.scene is None:
+        if self.scene is None or self.busy:
             return
         w, h = max(50, self.canvas.winfo_width()), max(50, self.canvas.winfo_height())
         self.geom, self.last_ms = render_to_canvas(self.canvas, self.scene, w, h, t=t)
@@ -65,6 +66,15 @@ class TreeView(ctk.CTkFrame):
 
         step()
 
+    def chop_down(self, before: Scene, after: Scene, done=lambda: None) -> None:
+        """Easter egg: Siobhan North chops the tree in `before` down, leaving `after`."""
+        from .lumberjack import ChopDown
+        if self._anim_job:
+            self.after_cancel(self._anim_job)
+            self._anim_job = None
+        self.update_idletasks()
+        ChopDown(self, before, after, done)
+
     def _scene_scale(self) -> tuple[float, float, float]:
         """(scale, x offset, y offset) from the 1000x760 scene to the canvas, as the tree is drawn."""
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
@@ -73,7 +83,7 @@ class TreeView(ctk.CTkFrame):
 
     def drop_acorns(self, n: int = 1) -> None:
         """Acorns fall from the crown to the ground."""
-        if self.geom is None:
+        if self.geom is None or self.busy:
             return
         s, ox, oy = self._scene_scale()
         x0, y0, x1, y1 = self.geom.crown
@@ -113,7 +123,7 @@ class TreeView(ctk.CTkFrame):
 
     def falling_leaves(self, n: int = 6) -> None:
         """A few brown leaves drift down from a wilting tree (HLT-05)."""
-        if self.geom is None:
+        if self.geom is None or self.busy:
             return
         s, ox, oy = self._scene_scale()
         x0, y0, x1, y1 = self.geom.crown

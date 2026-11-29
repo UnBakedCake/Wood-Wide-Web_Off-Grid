@@ -237,6 +237,11 @@ class Economy:
                 removed += 1
         return removed
 
+    def chop_down(self) -> int:
+        """The easter egg: a whole quiz with every answer wrong gets the tree chopped down. It
+        starts again from a seed, exactly like the demo reset: acorns and items are kept."""
+        return self.cheat_reset_growth()
+
     def cheat_wilt(self) -> str:
         """Demo control: drain the water so the tree wilts straight away. Returns the new health."""
         self.apply_drain()

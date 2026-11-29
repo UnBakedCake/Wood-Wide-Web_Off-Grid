@@ -421,6 +421,9 @@ class QuizScreen(ctk.CTkFrame):
         self.app.core.tts.stop()
         before_gp = self.app.core.repo.get_tree()["growth_points"]
         summary = s.finish()
+        if summary.all_wrong:
+            self._chop_down(summary)
+            return
         self._show_view("end")
         pct = 100 * summary.correct / summary.total if summary.total else 0
         self.end_score.configure(text=f"{summary.correct} / {summary.total}  ({pct:.0f}%)")
@@ -448,6 +451,32 @@ class QuizScreen(ctk.CTkFrame):
             self.after(500, lambda: self.tree.drop_acorns(min(8, summary.acorns)))
         keyboardify(self.views["end"])
         self.session = None
+        if self.app.core.network.server:
+            self.app.core.network.refresh_advert()
+
+    def _chop_down(self, summary):
+        """Easter egg: every answer wrong, so Siobhan North comes and chops the tree down."""
+        self._show_view("end")
+        self.end_score.configure(text=f"0 / {summary.total}  (0%)")
+        self.end_stats.configure(text="Not one right answer… you hear footsteps, and the swing of an axe.")
+        self.end_wrong_title.configure(text="")
+        for w in self.end_wrong.winfo_children():
+            w.destroy()
+        self.session = None
+        before = self.app.tree_scene()
+        self.app.core.economy.chop_down()
+        after = self.app.tree_scene()
+
+        def done():
+            self._refresh_tree()
+            self.end_stats.configure(text="Siobhan North chopped your tree down!\n"
+                                          "It starts again from a seed. Your acorns and decorations are safe.\n"
+                                          "The questions you missed are waiting in Review mistakes.")
+            self.app.toast.show("Timber! Your tree was chopped down. Get a question right to start it growing "
+                                "again.", "info", 6000)
+
+        self.tree.chop_down(before, after, done)
+        keyboardify(self.views["end"])
         if self.app.core.network.server:
             self.app.core.network.refresh_advert()
 

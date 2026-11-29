@@ -158,6 +158,7 @@ class Scene:
     name: str = ""
     show_ground: bool = True
     show_background: bool = True
+    show_tree: bool = True  # False draws only the sky, ground and ground decorations around it
 
 
 def _palette(scene: Scene) -> list[str]:
@@ -205,6 +206,18 @@ def draw_scene(p: Painter, scene: Scene, geom: Optional[TreeGeometry] = None, t:
                 accessories.draw(item, p, geom, scene, t)
     if scene.show_ground:
         _ground(p, eq, scene)
+    if scene.show_tree:
+        _tree(p, scene, geom, eq, t)
+    for item in accessories.GROUND:
+        if item in eq:
+            accessories.draw(item, p, geom, scene, t)
+    if scene.show_tree and scene.health in ("Wilting", "Dormant") and geom.age > 1:
+        _fallen_leaves(p, scene, geom)
+    return geom
+
+
+def _tree(p: Painter, scene: Scene, geom: TreeGeometry, eq: set, t: float) -> None:
+    """The tree itself, with the decorations that hang on its branches."""
     # roots peek out for older trees
     if geom.age > 2.5 and not ("pot_terracotta" in eq and scene.show_ground):  # roots stay inside a pot
         rr = random.Random(f"{scene.seed}:roots")
@@ -230,12 +243,6 @@ def draw_scene(p: Painter, scene: Scene, geom: Optional[TreeGeometry] = None, t:
     for item in accessories.BRANCH_FRONT:
         if item in eq:
             accessories.draw(item, p, geom, scene, t)
-    for item in accessories.GROUND:
-        if item in eq:
-            accessories.draw(item, p, geom, scene, t)
-    if scene.health in ("Wilting", "Dormant") and geom.age > 1:
-        _fallen_leaves(p, scene, geom)
-    return geom
 
 
 def _background(p: Painter, bg: str, scene: Scene) -> None:
@@ -382,22 +389,33 @@ def render_to_canvas(canvas, scene: Scene, width: int, height: int, tag: str = "
     if clear:
         canvas.delete(tag)
     geom = build(scene.seed, scene.growth_points, scene.health, scene.stage)
-    # zoom in on narrow canvases: fit the tree (plus room for ground creatures), not the whole scene
-    x0, _, x1, _ = geom.crown
-    span = max(560.0, x1 - x0 + 200, 2 * max(500 - x0, x1 - 500) + 120)
-    s = min(height / H, width / min(W, span))
-    px = ox + width / 2 - 500 * s
-    py = oy + (height - H * s) / 2
+    s, px, py = fit(geom, width, height)
+    px, py = px + ox, py + oy
     if scene.show_background:  # extend sky and ground so the scene fills the canvas
-        eq = set(scene.equipped)
-        bg = next((e for e in scene.equipped if e in BACKGROUNDS), "bg_day")
-        snowy = "bg_snow" in eq or scene.season == "winter"
-        ground = "#d3dde6" if snowy else ("#6b8f3a" if scene.health in ("Healthy", "Thirsty") else "#8b8a4a")
+        sky, ground = edge_colours(scene)
         gy = py + GROUND_Y * s
-        canvas.create_rectangle(ox, oy, ox + width, gy, fill=BACKGROUNDS[bg][0], outline="", tags=tag)
+        canvas.create_rectangle(ox, oy, ox + width, gy, fill=sky, outline="", tags=tag)
         canvas.create_rectangle(ox, gy, ox + width, oy + height, fill=ground, outline="", tags=tag)
     geom = draw_scene(TkPainter(canvas, s, s, px, py, tag), scene, geom, t=t)
     return geom, (time.perf_counter() - t0) * 1000
+
+
+def fit(geom: TreeGeometry, width: int, height: int) -> tuple[float, float, float]:
+    """(scale, x offset, y offset) that fits a W x H scene into width x height. Narrow canvases zoom
+    in on the tree (plus room for ground creatures) rather than showing the whole scene."""
+    x0, _, x1, _ = geom.crown
+    span = max(560.0, x1 - x0 + 200, 2 * max(500 - x0, x1 - 500) + 120)
+    s = min(height / H, width / min(W, span))
+    return s, width / 2 - 500 * s, (height - H * s) / 2
+
+
+def edge_colours(scene: Scene) -> tuple[str, str]:
+    """(sky, ground) colours used to extend the scene out to the canvas edges."""
+    eq = set(scene.equipped)
+    bg = next((e for e in scene.equipped if e in BACKGROUNDS), "bg_day")
+    snowy = "bg_snow" in eq or scene.season == "winter"
+    ground = "#d3dde6" if snowy else ("#6b8f3a" if scene.health in ("Healthy", "Thirsty") else "#8b8a4a")
+    return BACKGROUNDS[bg][0], ground
 
 
 def tree_title(person: str) -> str:

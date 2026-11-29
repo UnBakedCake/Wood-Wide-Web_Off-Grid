@@ -17,6 +17,8 @@ BOX_INTERVALS = {1: 10 * 60, 2: 1 * 86400, 3: 3 * 86400, 4: 7 * 86400, 5: 16 * 8
 MAX_BOX = 5
 
 
+CHOP_MIN = 3  # questions a quiz needs before getting them all wrong chops the tree down
+
 def next_box(box: int, correct: bool) -> int:
     return min(MAX_BOX, box + 1) if correct else 1
 
@@ -60,6 +62,12 @@ class QuizSummary:
     stage_after: str
     wrong: list[dict]
     water_added: float
+    completed: bool = False  # every question in the quiz was answered
+
+    @property
+    def all_wrong(self) -> bool:
+        """A whole quiz of at least CHOP_MIN questions with not one right: the lumberjack easter egg."""
+        return self.completed and self.total >= CHOP_MIN and self.correct == 0
 
 
 @dataclass
@@ -158,7 +166,8 @@ class QuizSession:
         return QuizSummary(
             total=self.index + (1 if self.answered else 0), correct=self.correct_count, acorns=self.acorns,
             growth=self.growth, stage_before=self.stage_before, stage_after=eco.stage_name(t["growth_points"]),
-            wrong=self.wrong, water_added=getattr(self, "_water", 0.0))
+            wrong=self.wrong, water_added=getattr(self, "_water", 0.0),
+            completed=self.answered and self.index + 1 >= self.total)
 
 
 class QuizService:

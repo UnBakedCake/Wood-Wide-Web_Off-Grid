@@ -169,6 +169,54 @@ def test_review_mistakes_mode(core, files):
     assert rev.questions[0]["leitner_box"] == 1
 
 
+def _play(core, deck_id, n, right):
+    """Answer a whole n-question quiz; right(i) says whether question i is answered correctly."""
+    s = core.quiz.start("deck", deck_id, n=n, seed=2)
+    for i in range(s.total):
+        c = s.current.correct_display
+        s.answer(c if right(i) else (c + 1) % 4)
+        if s.has_next():
+            s.next()
+    return s.finish()
+
+
+def test_all_wrong_quiz_chops_the_tree_down(core, files):
+    """Easter egg: a whole quiz with every answer wrong chops the tree down to a seed. One right
+    answer, an unfinished quiz or a quiz shorter than CHOP_MIN does not."""
+    from www.services.quiz import CHOP_MIN
+    r = core.importer.import_file(files["pptx"])
+    core.study.generate_questions(r.deck_id, 6)
+    assert not _play(core, r.deck_id, 4, lambda i: i == 3).all_wrong  # one right answer
+    assert not _play(core, r.deck_id, CHOP_MIN - 1, lambda i: False).all_wrong  # too short
+    s = core.quiz.start("deck", r.deck_id, n=4, seed=2)
+    s.answer((s.current.correct_display + 1) % 4)
+    assert not s.finish().all_wrong  # walked away after one question
+    core.economy.cheat_grow()
+    summary = _play(core, r.deck_id, 4, lambda i: False)
+    assert summary.all_wrong and summary.completed and summary.total == 4
+    balance = core.repo.balance()
+    core.economy.chop_down()
+    assert core.economy.state().stage_name == "Seed" and core.repo.balance() == balance  # acorns kept
+
+
+def test_chop_down_frames(core):
+    """The easter egg's layers: the tree comes off the backdrop, and the falling top rotates."""
+    import dataclasses
+    from PIL import Image
+    from www.tree.render import PILPainter, Scene, draw_scene
+    core.economy.cheat_grow()
+    core.economy.cheat_grow()
+    st = core.economy.state()
+    scene = Scene(seed=st.seed, growth_points=st.growth_points, stage=st.stage, equipped=st.equipped)
+    full, bare = Image.new("RGB", (400, 304)), Image.new("RGB", (400, 304))
+    draw_scene(PILPainter(full, 0.4), scene)
+    draw_scene(PILPainter(bare, 0.4), dataclasses.replace(scene, show_tree=False))
+    assert full.tobytes() != bare.tobytes()  # show_tree=False really leaves the tree out
+    from www.config import ASSETS_DIR
+    for name in ("lumberjack.png", "axe_arm.png"):
+        assert Image.open(ASSETS_DIR / "easter" / name).mode == "RGBA"
+
+
 def test_shop_balance_never_negative(core):
     from www.workers import FriendlyError
     with pytest.raises(FriendlyError):
