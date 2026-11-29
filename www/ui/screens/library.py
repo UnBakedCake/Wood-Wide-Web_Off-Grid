@@ -92,28 +92,46 @@ class LibraryScreen(ctk.CTkFrame):
         card.grid_columnconfigure(0, weight=1)
         icon = {"pptx": "presentation", "pdf": "file-text", "docx": "file-pen", "pack": "package", "custom": "pencil"}.get(
             d["source_type"], "file-text")
-        Label(card, d["title"], "h3", wrap=560, icon=icon).grid(row=0, column=0, sticky="w", padx=18,
-                                                                  pady=(14, 0))
+        title = Label(card, d["title"], "h3", wrap=560, icon=icon)
+        title.grid(row=0, column=0, sticky="w", padx=18, pady=(14, 0))
         acc = f"{d['accuracy'] * 100:.0f}%" if d["accuracy"] is not None else "—"
         meta = (f"{d['subject']}  ·  {d['question_count']} questions  ·  accuracy {acc}  ·  "
                 f"last studied {when(d['last_studied'])}  ·  added {when(d['created_at'])}")
         if d.get("shared_by"):
             meta += f"  ·  from {d['shared_by']}"
-        Label(card, meta, "small", wrap=640).grid(row=1, column=0, sticky="w", padx=18, pady=(2, 14))
+        info = Label(card, meta, "small", wrap=640)
+        info.grid(row=1, column=0, sticky="w", padx=18, pady=(2, 14))
         btns = ctk.CTkFrame(card, fg_color="transparent")
         btns.grid(row=0, column=1, rowspan=2, padx=14)
         Btn(btns, "Open", lambda: self.open_deck(d["id"]), width=72).pack(side="left", padx=2)
         Btn(btns, "Quiz", lambda: self.quiz_deck(d["id"]), "secondary", width=66).pack(side="left", padx=2)
+        tip(Btn(btns, "Export", lambda: self.export(d), "ghost", width=72),
+            "Save this deck as a study pack to send to someone.").pack(side="left", padx=2)
         Btn(btns, "Rename", lambda: self.rename(d), "ghost", width=76).pack(side="left", padx=2)
         Btn(btns, "Tag", lambda: self.retag(d), "ghost", width=56).pack(side="left", padx=2)
         Btn(btns, "Delete", lambda: self.delete(d), "ghost", width=70).pack(side="left", padx=2)
+        card.bind("<Configure>", lambda e: self._wrap_card(card, btns, (title, info)), add="+")
         return card
+
+    @staticmethod
+    def _wrap_card(card, btns, labels) -> None:
+        """Wrap the title and details to the room left beside the buttons, so nothing is cut off."""
+        scale = card._get_widget_scaling()
+        room = (card.winfo_width() - btns.winfo_reqwidth()) / scale - 18 - 2 * 14 - 8
+        if room > 120:
+            for label in labels:
+                if abs(label.cget("wraplength") - room) > 4:
+                    label.configure(wraplength=room)
 
     def _filter(self, value):
         self.subject_filter = value
         self.refresh()
 
     # -------------------------------------------------------------- actions
+    def export(self, d):
+        from ..export import export_dialog
+        export_dialog(self.app, self, d)
+
     def rename(self, d):
         new = ask_text(self, "Rename deck", "New title for this deck:", d["title"])
         if new and new.strip():

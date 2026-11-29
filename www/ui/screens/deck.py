@@ -10,13 +10,12 @@ from pathlib import Path
 import customtkinter as ctk
 from PIL import Image
 
-from ... import config
 from ...services import pages
 from ...services.prep import clean_for_model
 from ...services.study import REF_RE
 from ...services.textkit import BULLET_RE
-from ...tree.render import tree_filename
 from .. import theme as T
+from ..export import save_pack
 from ..widgets import (AudioBar, Btn, Card, Label, Option, Progress, Segmented, Switch, Textbox, confirm,
                        keyboardify, segmented_set, tip)
 
@@ -765,27 +764,12 @@ class DeckView(ctk.CTkFrame):
         self.share_status.pack(anchor="w", padx=18, pady=(0, 12))
         self._refresh_peers()
 
-    def _src(self):
-        if not self.include_src.get():
-            return None
-        return self.core.repo.get_setting(f"source_path:{self.deck_id}")
-
-    def _save_pack(self, save, path, message, ms=4200):
-        if path:
-            src = self._src()
-            self.app.run(f"pack-{save.__name__}", lambda: save(self.core.packs.build(self.deck_id, src), path),
-                         on_done=lambda p: self.app.toast.show(message.format(p), "ok", ms))
-
     def save_json(self):
-        self._save_pack(self.core.packs.save_json,
-                        ask_save_path(".json", "Wood Wild Web study pack", f"{self.deck['title']}{config.PACK_EXT}"),
-                        "Study pack saved to {}")
+        save_pack(self.app, self.deck, "json", bool(self.include_src.get()))
 
     def save_png(self):
         """NET-13: the tree is the save file."""
-        self._save_pack(self.core.packs.save_png,
-                        ask_save_path(".png", "PNG", tree_filename(self.core.repo.get_setting("display_name", ""))),
-                        "Saved. Anyone with Wood Wild Web can open this picture to get the deck: {}", 7000)
+        save_pack(self.app, self.deck, "png", bool(self.include_src.get()))
 
     def _offer(self):
         self.core.network.set_offered(self.deck_id, bool(self.offer_var.get()))
