@@ -22,7 +22,7 @@ from ..widgets import (AudioBar, Btn, Card, Label, Option, Progress, Segmented, 
 
 TABS = ["Summary", "Key terms", "Slides", "Questions", "Share"]
 LENGTHS = {"Short": "short", "Medium": "medium", "Detailed": "detailed"}
-SOURCE_TYPES = {"pptx": "PowerPoint", "pdf": "PDF", "docx": "Word", "pack": "Study pack"}
+SOURCE_TYPES = {"pptx": "PowerPoint", "pdf": "PDF", "docx": "Word", "pack": "Study pack", "custom": "Your own quiz"}
 NO_PEERS = "No classmates found yet"
 
 

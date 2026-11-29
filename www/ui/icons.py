@@ -35,7 +35,7 @@ EMOJI = {
     "📥": "upload", "🗑": "trash-2", "🌍": "globe", "🎀": "ribbon", "🦉": "bird", "🪴": "flower-2",
     "🍃": "leaf", "🌄": "mountain-snow", "🥀": "leaf", "💤": "moon", "←": "arrow-left", "▲": "chevron-up",
     "▼": "chevron-down", "▶": "play", "🟢": "circle", "🟡": "circle", "🔴": "circle", "⚪": "circle",
-    "ℹ︎": "info", "ℹ": "info", "📋": "clipboard-list",
+    "ℹ︎": "info", "ℹ": "info", "📋": "clipboard-list", "✏": "pencil", "➕": "plus",
 }
 _LEADING = sorted(EMOJI, key=len, reverse=True)
 _VARIATION = "︎️"

@@ -8,7 +8,7 @@ import customtkinter as ctk
 
 from ...services.importer import SUPPORTED
 from .. import theme as T
-from ..widgets import Btn, Card, Label, Option, ask_text, confirm, keyboardify
+from ..widgets import Btn, Card, Label, Option, ask_text, confirm, keyboardify, tip
 
 
 def when(ts) -> str:
@@ -41,6 +41,8 @@ class LibraryScreen(ctk.CTkFrame):
         Btn(head, "📄  Import file…", self.import_files).pack(side="right", padx=4)
         Btn(head, "📁  Import folder…", self.import_folder, "secondary").pack(side="right", padx=4)
         Btn(head, "🎁  Open study pack…", self.open_pack, "ghost").pack(side="right", padx=4)
+        tip(Btn(head, "✏  Create a quiz", self.create_quiz, "ghost"),
+            "Write your own questions and answers, without a lecture file.").pack(side="right", padx=4)
 
         bar = ctk.CTkFrame(self.list_view, fg_color="transparent")
         bar.pack(fill="x", padx=24, pady=(0, 6))
@@ -88,7 +90,7 @@ class LibraryScreen(ctk.CTkFrame):
     def _deck_card(self, d):
         card = Card(self.scroll)
         card.grid_columnconfigure(0, weight=1)
-        icon = {"pptx": "presentation", "pdf": "file-text", "docx": "file-pen", "pack": "package"}.get(
+        icon = {"pptx": "presentation", "pdf": "file-text", "docx": "file-pen", "pack": "package", "custom": "pencil"}.get(
             d["source_type"], "file-text")
         Label(card, d["title"], "h3", wrap=560, icon=icon).grid(row=0, column=0, sticky="w", padx=18,
                                                                   pady=(14, 0))
@@ -147,6 +149,23 @@ class LibraryScreen(ctk.CTkFrame):
         keyboardify(self.deck_view)
         if tab:
             self.deck_view.select(tab)
+
+    def create_quiz(self):
+        """Open the editor for writing a quiz yourself."""
+        from .builder import QuizBuilder
+        if self.deck_view is not None:
+            self.deck_view.destroy()
+        self.deck_view = QuizBuilder(self, self.app, on_back=self.close_deck, on_saved=self._quiz_saved)
+        self.deck_view.grid(row=0, column=0, sticky="nsew")
+        keyboardify(self.deck_view)
+
+    def _quiz_saved(self, deck_id, start):
+        if start:
+            self.close_deck()
+            self.quiz_deck(deck_id)
+        else:
+            self.refresh()
+            self.open_deck(deck_id, "Questions")
 
     def close_deck(self):
         if self.deck_view is not None:

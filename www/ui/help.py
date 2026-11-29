@@ -40,6 +40,9 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
             ("Questions", "Generate multiple-choice questions from a deck, then quiz yourself on them. Flag any "
                           "bad question and it is hidden and can be replaced."),
             ("Study packs", "Open a study pack a classmate sent you (.www.json or a tree .png)."),
+            ("Create a quiz", "Write a quiz yourself, without a lecture file: add questions, fill in four "
+                              "options for each and choose the right one. It's saved as a deck you can quiz, "
+                              "share and back up like any other."),
         ],
     ),
     "quiz": (

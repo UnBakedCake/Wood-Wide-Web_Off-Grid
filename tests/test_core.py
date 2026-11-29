@@ -289,6 +289,32 @@ def test_background_music_falls_back_to_a_player(monkeypatch):
     assert bm._stop.is_set() and bm._proc.poll() == 0
 
 
+def test_create_your_own_quiz(core):
+    """A home-made quiz becomes a deck whose questions quiz, check answers and point back to themselves."""
+    from www.workers import FriendlyError
+    q = {"stem": "  What do plants  take in? ", "options": ["Carbon dioxide", "Oxygen", "Helium", "Neon"],
+         "correct_index": 0}
+    deck_id = core.custom.create("My quiz", [q, {**q, "stem": "Again?", "correct_index": 2}], "Biology")
+    deck = core.repo.get_deck(deck_id)
+    assert deck["source_type"] == "custom" and deck["subject"] == "Biology"
+    qs = core.repo.list_questions(deck_id)
+    assert [x["stem"] for x in qs] == ["What do plants take in?", "Again?"]  # spaces tidied
+    assert qs[0]["explanation"] == "The answer is Carbon dioxide." and qs[0]["source_ref"] == "Question 1"
+    assert [c["slide_or_page"] for c in core.repo.get_chunks(deck_id)] == ["Question 1", "Question 2"]
+    s = core.quiz.start("deck", deck_id, n=2, seed=1)
+    assert s.answer(s.current.correct_display).correct
+    bad = [({**q, "stem": ""}, "question text"), ({**q, "options": ["a", "b", "c"]}, "all 4"),
+           ({**q, "options": ["a", "A", "b", "c"]}, "the same"), ({**q, "correct_index": None}, "right answer")]
+    for question, words in bad:
+        with pytest.raises(FriendlyError, match=words):
+            core.custom.create("Bad", [q, question])
+    with pytest.raises(FriendlyError, match="title"):
+        core.custom.create(" ", [q])
+    with pytest.raises(FriendlyError, match="at least one"):
+        core.custom.create("Empty", [])
+    assert core.packs.build(deck_id)  # it can be shared like any deck
+
+
 def test_shop_balance_never_negative(core):
     from www.workers import FriendlyError
     with pytest.raises(FriendlyError):

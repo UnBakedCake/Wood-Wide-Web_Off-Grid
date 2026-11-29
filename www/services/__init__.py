@@ -6,6 +6,7 @@ import logging
 from .. import config
 from ..storage import Database, Repository
 from .ai import AIClient
+from .custom import CustomQuizzes
 from .economy import Economy
 from .importer import Importer
 from .pages import PageImages
@@ -29,6 +30,7 @@ class Core:
         self.study = StudyService(self.repo, self.ai)
         self.pages = PageImages(self.repo)
         self.quiz = QuizService(self.repo)
+        self.custom = CustomQuizzes(self.repo)
         self.tts = TTSService()
         self.tts.voice = self.repo.get_setting("voice", config.DEFAULT_VOICE)
         self.tts.speed = float(self.repo.get_setting("speed", "1.0"))

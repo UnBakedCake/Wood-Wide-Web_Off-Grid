@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS decks (
     title         TEXT NOT NULL,
     subject       TEXT NOT NULL DEFAULT 'General',
     file_hash     TEXT,
-    source_type   TEXT NOT NULL,            -- pptx | pdf | docx | pack
+    source_type   TEXT NOT NULL,            -- pptx | pdf | docx | pack | custom
     source_name   TEXT,
     created_at    REAL NOT NULL,
     updated_at    REAL NOT NULL,
