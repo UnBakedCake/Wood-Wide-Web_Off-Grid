@@ -64,7 +64,7 @@ class App(*_Base):
         else:
             self.show_onboarding()
 
-    # ------------------------------------------------------------ settings
+        # ------------------------------------------------------------ settings
     def setting(self, key, default=None):
         return self.core.repo.get_setting(key, default)
 
@@ -75,15 +75,36 @@ class App(*_Base):
         T.init_fonts(size, fam)
 
     def apply_text_settings(self):
-        """Text size / font changes apply across the app (SET-07, SET-08). Fonts update live;
-        screens are rebuilt so wrap widths follow the new size."""
         self._apply_appearance_settings()
+
+        # Avoid scheduling multiple rebuilds if settings are changed rapidly.
+        if getattr(self, "_text_settings_job", None):
+            try:
+                self.after_cancel(self._text_settings_job)
+            except tk.TclError:
+                pass
+
+        self._text_settings_job = self.after_idle(
+            self._rebuild_screens_for_text_settings
+        )
+
+    def _rebuild_screens_for_text_settings(self):
+        self._text_settings_job = None
+
         cur = self.current
-        for s in self.screens.values():
-            s.destroy()
+
+        for s in list(self.screens.values()):
+            try:
+                s.destroy()
+            except tk.TclError:
+                pass
+
         self.screens.clear()
         self.current = None
-        self.show(cur or "settings")
+
+        if cur:
+            self.show(cur)
+    
 
     # --------------------------------------------------------------- shell
     def show_onboarding(self):
