@@ -10,6 +10,8 @@ import subprocess
 import sys
 import threading
 
+from . import volume as user_volume
+
 log = logging.getLogger(__name__)
 
 try:  # optional: without a working mixer we fall back to a command-line player
@@ -66,13 +68,35 @@ def _play_with_pygame(path: Path, volume: float) -> bool:
         return False
 
 
+_track: tuple[Path, float] | None = None  # what's playing and its own volume, to follow the user's level
+
+
+def _apply_user_volume() -> None:
+    """Settings → Sound & music changed: pygame adjusts live; a command-line player restarts."""
+    if not _music_started or _track is None:
+        return
+    path, base = _track
+    if pygame and pygame.mixer.get_init() and pygame.mixer.music.get_busy():
+        pygame.mixer.music.set_volume(base * user_volume.get("music"))
+    else:
+        play(path, base)
+
+
+user_volume.on_change(_apply_user_volume)
+
+
 def play(path: Path, volume: float = 0.3) -> bool:
-    global _music_started, _stop
+    global _music_started, _stop, _track
     path = Path(path)
     if not path.exists():
         log.error("Background music file does not exist: %s", path)
         return False
     stop()
+    _track = (path, volume)
+    volume = volume * user_volume.get("music")  # the track's own level × the user's music volume
+    if volume <= 0:
+        _music_started = True  # "playing", silently: turning the volume up starts it
+        return True
     if _play_with_pygame(path, volume):
         _music_started = True
         log.info("Now playing: %s", path)

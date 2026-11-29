@@ -9,7 +9,10 @@ from ..storage.repository import ChunkIn, Repository
 from ..workers import FriendlyError
 
 OPTIONS = 4  # every question in the app has exactly four options
-MAX_LEN = {"title": 120, "subject": 60, "stem": 500, "option": 200, "explanation": 600}
+# Same limits as study packs check on arrival (questions.validate_question), so a home-made quiz can
+# always be shared: a longer or shorter question would make the whole pack be rejected.
+MAX_LEN = {"title": 120, "subject": 60, "stem": 400, "option": 200, "explanation": 500}
+MIN_STEM = 3
 
 
 def _text(value, field: str) -> str:
@@ -23,6 +26,8 @@ def clean_question(q: dict, number: int) -> dict:
     stem = _text(q.get("stem"), "stem")
     if not stem:
         raise FriendlyError(f"{where} needs some question text.")
+    if len(stem) < MIN_STEM:
+        raise FriendlyError(f"{where} is too short. Write a few more words, e.g. “What is 2 + 2?”")
     options = [_text(o, "option") for o in (q.get("options") or [])]
     options += [""] * (OPTIONS - len(options))
     if len(options) != OPTIONS or not all(options):

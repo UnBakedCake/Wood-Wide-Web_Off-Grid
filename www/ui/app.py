@@ -57,6 +57,8 @@ class App(*_Base):
         self.current: Optional[str] = None
         self.jobs: dict[str, dict] = {}
         self.core.network = NetworkService(self.core.repo, self.core.economy, self.core.packs, self.workers.post)
+        from ..services import volume
+        volume.load(self.core.repo)  # saved music / effects / voice levels (Settings → Sound & music)
         self._poll()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         if self.core.economy.has_tree():

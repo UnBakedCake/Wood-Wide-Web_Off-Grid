@@ -97,6 +97,8 @@ SCREENS: dict[str, tuple[str, str, str, list[tuple[str, str]]]] = {
             ("Reading", "Light or dark theme, four text sizes and a dyslexia-friendly font."),
             ("Local AI", "Choose the model. Low-spec mode turns the AI off and uses the offline tools instead."),
             ("Voice", "Pick a voice and reading speed for read-aloud."),
+            ("Sound & music", "Set the overall volume, and separately the background music, sound effects and "
+                              "reading voice, or mute everything with one switch."),
             ("Your data", "Everything is stored in one folder on this laptop. Back it up, restore it or delete "
                           "it all here."),
             ("Tree picture backup", "Save backup as tree picture hides your whole library inside a picture of "

@@ -289,7 +289,7 @@ def test_background_music_falls_back_to_a_player(monkeypatch):
     assert bm._stop.is_set() and bm._proc.poll() == 0
 
 
-def test_create_your_own_quiz(core):
+def test_create_your_own_quiz(core, tmp_path):
     """A home-made quiz becomes a deck whose questions quiz, check answers and point back to themselves."""
     from www.workers import FriendlyError
     q = {"stem": "  What do plants  take in? ", "options": ["Carbon dioxide", "Oxygen", "Helium", "Neon"],
@@ -312,7 +312,10 @@ def test_create_your_own_quiz(core):
         core.custom.create(" ", [q])
     with pytest.raises(FriendlyError, match="at least one"):
         core.custom.create("Empty", [])
-    assert core.packs.build(deck_id)  # it can be shared like any deck
+    # it can be shared like any deck: the pack must survive the receiver's checks, not just be built
+    pack = core.packs.load_file(core.packs.save_json(core.packs.build(deck_id), tmp_path / "q.json"))
+    copy = core.packs.import_pack(pack)
+    assert [x["stem"] for x in core.repo.list_questions(copy)] == ["What do plants take in?", "Again?"]
 
 
 def test_ground_colour_follows_water_except_in_snow():
@@ -526,6 +529,34 @@ def test_silent_classmate_is_dropped(core, monkeypatch):
     svc.check_now()
     assert svc.peer_list() == []
     svc.server = None
+
+
+def test_volume_levels_and_quieter_voice(core, tmp_path):
+    """Settings → Sound & music: levels are saved, master and mute apply to everything, and a voice
+    clip below 100% plays from a scaled copy."""
+    import array
+    import wave
+    from www.services import volume
+    from www.services.tts import at_volume
+    volume.load(core.repo)
+    volume.set_level("music", 0.5)
+    volume.set_level("master", 0.5)
+    assert volume.get("music") == 0.25 and volume.get("effects") == 0.5
+    volume.set_muted(True)
+    assert volume.get("voice") == 0
+    volume.set_muted(False)
+    volume.load(core.repo)  # read back from the database
+    assert volume.level("music") == 0.5 and not volume.muted()
+    clip = tmp_path / "s.wav"
+    with wave.open(str(clip), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(array.array("h", [1000, -2000, 3000]).tobytes())
+    assert at_volume(clip, 1.0) == clip
+    quiet = at_volume(clip, 0.5)
+    with wave.open(str(quiet), "rb") as w:
+        assert list(array.array("h", w.readframes(3))) == [500, -1000, 1500]
+    for k in volume.KINDS:  # leave the module as other tests expect it
+        volume.set_level(k, 1.0)
 
 
 def test_tts_sentence_split():

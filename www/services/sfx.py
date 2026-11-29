@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from . import volume as user_volume
+
 log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -69,6 +71,9 @@ def play(path: Path | str) -> bool:
     if not path.exists():
         log.warning("Sound effect missing: %s", path)
         return False
+    level = user_volume.get("effects")  # Settings → Sound & music
+    if level <= 0:
+        return True  # muted: nothing to play, and nothing went wrong
 
     # Use Sound rather than mixer.music so background music continues.
     if _init_mixer():
@@ -76,6 +81,7 @@ def play(path: Path | str) -> bool:
             import pygame
 
             _current_sound = pygame.mixer.Sound(str(path))
+            _current_sound.set_volume(level)
             _current_channel = _current_sound.play()
 
             if _current_channel is not None:
@@ -110,8 +116,11 @@ def play(path: Path | str) -> bool:
 
         if player:
             try:
+                cmd = [player, str(path)]
+                if player.endswith("afplay"):  # the one fallback player with a simple volume option
+                    cmd = [player, "-v", f"{level:.2f}", str(path)]
                 _proc = subprocess.Popen(
-                    [player, str(path)],
+                    cmd,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL
                 )
