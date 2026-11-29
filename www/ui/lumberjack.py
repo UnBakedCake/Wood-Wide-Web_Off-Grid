@@ -8,15 +8,17 @@ tree really topples. Siobhan herself is two canvas images (body, and an axe arm 
 the shoulder) built by assets/easter/build_sprites.py."""
 from __future__ import annotations
 
+import pygame
 import dataclasses
 import math
 import random
 from typing import Callable, Iterator
+from ..services import background_music, sfx
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageTk
 
 from .. import config
-from ..services import sfx
+from ..services import sfx, background_music
 from ..tree import accessories
 from ..tree.lsystem import BASE_X, GROUND_Y, build
 from ..tree.render import PILPainter, Scene, draw_scene, edge_colours, fit
@@ -30,7 +32,14 @@ BLADE = (-70, -212)  # the blade's leading edge on axe_arm.png, from the shoulde
 REST, BACK, HIT = -25, -45, 115  # arm angles, degrees anticlockwise from straight up
 FALL = 86  # how far the tree tips over
 MEME = SPRITES / "meme.png"  # her answer, in a speech bubble
-MEME_SOUND = SPRITES / "meme.wav"  # plays as the meme appears (converted from it_must_be_your_problem.mp3)
+COMPLAINT_SOUND = SPRITES / "scared_user.mp3"
+MEME_SOUND = SPRITES / "it_must_be_your_problem.mp3"  # plays as the meme appears (converted from it_must_be_your_problem.mp3)
+CHOPPING_SOUND = config.ASSETS_DIR / "music" / "chopping_wood.mp3"
+BACKGROUND_MUSIC = config.ASSETS_DIR / "music" / "background.mp3"
+SIOBHAN_MUSIC = config.ASSETS_DIR / "music" / "storm.mp3"
+SHAKING_SOUND = config.ASSETS_DIR / "music" / "tremor.mp3"
+TIMBER_SOUND = config.ASSETS_DIR / "music" / "timber.mp3"
+WALKING_SOUND = config.ASSETS_DIR / "music" / "running.mp3"
 COMPLAINT = "Excuse me, you've just cut down my tree. Can you put it back?"
 POP = (0.6, 0.9, 1.05, 1.0)  # a speech bubble's sizes as it pops up, one per frame
 MOUTH = (118, 150)  # where the speech bubble's tail points, on lumberjack.png
@@ -278,24 +287,42 @@ class ChopDown:
     def _script(self) -> Iterator[int]:
         """Each yield is how many milliseconds to wait before the next frame."""
         self._draw_tree()
+        # Play Siobhan's background music for the entire scene
+        background_music.play(SIOBHAN_MUSIC, volume=0.5)
         enter = self.w + 10
+        sfx.play(WALKING_SOUND)
         for i in range(26):  # walk in from the right
             t = i / 25
             self._place(enter + (self.stand_x - enter) * t, REST, bob=abs(math.sin(i * 0.9)) * 5 * self.k / 0.6)
             yield 33
+        sfx.stop()
         yield 250
         for n in range(3):  # three chops
+            sfx.play(CHOPPING_SOUND)
+
+            # Raise the axe
             for a in range(6):
                 self._place(self.stand_x, REST + (BACK - REST) * (a + 1) / 6)
                 yield 30
+
+            # Swing the axe down
             for a in range(4):
                 self._place(self.stand_x, BACK + (HIT - BACK) * (a + 1) / 4)
                 yield 22
+
+            # Stop immediately after the swing
+            sfx.stop()
+
             self._chips(self.trunk_x - self.trunk_w / 2, self.cut_y)
+            # Play the rumbling sound as the tree shakes
+            sfx.play(SHAKING_SOUND)
             for wobble in (1.5, -1.0, 0.5, 0):
                 self._draw_tree(wobble)
                 yield 40
+
+            sfx.stop()
             yield 160
+
             if n < 2:
                 for a in range(5):
                     self._place(self.stand_x, HIT + (REST - HIT) * (a + 1) / 5)
@@ -303,6 +330,8 @@ class ChopDown:
         steps = 30
         for i in range(steps + 1):  # the tree topples, slowly at first
             self._draw_tree(FALL * (i / steps) ** 2.2, cut_face=True)
+            if i == 0:
+                sfx.play(TIMBER_SOUND)
             if i < 4:
                 self._say("Timber!", (0.7, 1.15, 1.3, 1.2)[i])
             yield 28
@@ -317,21 +346,39 @@ class ChopDown:
         for a in range(5):  # she lowers the axe
             self._place(self.stand_x, HIT + (REST - HIT) * (a + 1) / 5)
             yield 30
+        sfx.play(COMPLAINT_SOUND)
+        
         for pop in POP:  # you complain...
             self._you_say(COMPLAINT, pop)
-            yield 40
-        yield 2600
+        # Wait for the MP3 to finish before Siobhan responds
+        try:
+            pygame.mixer.init()
+            sound = pygame.mixer.Sound(str(COMPLAINT_SOUND))
+            duration_ms = sound.get_length() * 1000
+
+            # The bubble animation already took 160 ms
+            remaining_ms = max(0, int(duration_ms - 160))
+            yield remaining_ms
+
+        except Exception as exc:
+            print(f"Could not determine complaint audio duration: {exc}")
+            yield 2600  # fallback wait
+
         sfx.play(MEME_SOUND)  # the meme comes with sound
         for pop in POP:  # ...and she answers with the meme
             self._say(scale=pop)
             yield 40
-        yield 3800
+        yield 2200
         self._hush()
+        sfx.play(WALKING_SOUND)
         for i in range(24):  # and off she goes
             t = (i + 1) / 24
             self._place(self.stand_x + (self.w + 10 - self.stand_x) * t, REST, facing_left=False,
                         bob=abs(math.sin(i * 0.9)) * 5 * self.k / 0.6)
             yield 33
+        sfx.stop()
+        # Siobhan has left the screen; restore normal background music
+        background_music.play(BACKGROUND_MUSIC, volume=0.25)
         yield 500
 
     def _tick(self) -> None:

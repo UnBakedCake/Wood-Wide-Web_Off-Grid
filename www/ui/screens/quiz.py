@@ -9,6 +9,8 @@ from ...services import economy as eco
 from ...workers import FriendlyError
 from .. import theme as T
 from ..treeview import TreeView
+from ... import config
+from ...services import sfx
 from ..widgets import Btn, Card, Label, Option, Segmented, confirm, keyboardify, segmented_set
 
 KEYS = "ABCD"
@@ -327,6 +329,22 @@ class QuizScreen(ctk.CTkFrame):
         else:
             self.fb_title.configure(text=f"✘ Not quite. The answer is: {res.correct_text}", text_color=T.WRONG_FG)
             self.feedback.configure(fg_color=T.WRONG_BG)
+
+            # Calculate how many questions have been answered incorrectly
+            incorrect_count = (s.index + 1) - s.correct_count
+
+            # Calculate the thresholds based on total quiz questions
+            first_threshold = s.total * 0.3
+            second_threshold = s.total * 0.6
+
+            if incorrect_count <= first_threshold:
+                clip = config.ASSETS_DIR / "easter" / "better_luck_next_time.mp3"
+            elif incorrect_count <= second_threshold:
+                clip = config.ASSETS_DIR / "easter" / "so_close.mp3"
+            else:
+                clip = config.ASSETS_DIR / "easter" / "that_is_wrong.mp3"
+            sfx.play(clip)
+
             self._refresh_tree()
         self.fb_text.configure(text=res.explanation)
         self.fb_source.configure(text=f"📄 Source: {res.source_ref or 'unknown'} — view it")
@@ -455,7 +473,6 @@ class QuizScreen(ctk.CTkFrame):
             self.app.core.network.refresh_advert()
 
     def _chop_down(self, summary):
-        """Easter egg: every answer wrong, so Siobhan North comes and chops the tree down."""
         self._show_view("end")
         self.end_score.configure(text=f"0 / {summary.total}  (0%)")
         self.end_stats.configure(text="Not one right answer… you hear footsteps, and the swing of an axe.")
