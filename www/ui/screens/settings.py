@@ -1,18 +1,16 @@
 """Settings, AI status and data ownership (SET-*, PRF-04..07, HLT-08/09)."""
 from __future__ import annotations
 
-import datetime as dt
 import subprocess
 import sys
-from pathlib import Path
 
 import customtkinter as ctk
 
 from ... import config
 from ...services.profile import ProfileService
 from ...tree.render import tree_filename, tree_title
-from ...workers import FriendlyError
 from .. import theme as T
+from ..restore import restore_backup
 from ..widgets import Btn, Card, Label, Option, Segmented, Switch, ask_text, confirm, segmented_set, tip
 
 
@@ -295,33 +293,7 @@ class SettingsScreen(ctk.CTkFrame):
                          "library.", "ok", 8000))
 
     def import_backup(self):
-        path = ctk.filedialog.askopenfilename(filetypes=[("Backup or tree picture", "*.wwwbackup *.png"),
-                                                         ("All files", "*")])
-        if not path:
-            return
-        from_picture = Path(path).suffix.lower() == ".png"
-        unpacked = config.DATA_DIR / "restore-from-picture.wwwbackup"
-        try:
-            if from_picture:
-                path = ProfileService.backup_from_picture(path, unpacked)
-            meta = ProfileService.check_backup(path)
-        except FriendlyError as exc:
-            unpacked.unlink(missing_ok=True)
-            self.app.toast.show(str(exc), "error", 7000)
-            return
-        when = dt.datetime.fromtimestamp(meta.get("created_at", 0)).strftime("%d %b %Y, %H:%M")
-        source = "tree picture" if from_picture else "backup"
-        if not confirm(self, "Restore backup?", f"This {source} was saved on {when}. Restoring replaces everything "
-                                                "on this device with it, then restarts the app.",
-                       ok="Restore", danger=True):
-            unpacked.unlink(missing_ok=True)
-            return
-        self.app.core.close()
-        try:
-            ProfileService.restore_backup_file(path)
-        finally:
-            unpacked.unlink(missing_ok=True)
-            self.app.restart()
+        restore_backup(self.app, self)
 
     def delete_all(self):
         if not confirm(self, "Delete all your data?", "This permanently removes your decks, questions, tree, acorns, "

@@ -8,6 +8,7 @@ import customtkinter as ctk
 
 from ..tree.render import Scene
 from . import theme as T
+from .restore import restore_backup
 from .treeview import TreeView
 from .widgets import Btn, Card, Label
 
@@ -45,6 +46,17 @@ class Onboarding(ctk.CTkFrame):
         Btn(row, "🌱  Plant my seed", self.plant).pack(side="right")
         self.err = Label(inner, "", "small", color=T.WRONG_FG)
         self.err.pack(anchor="w", pady=(8, 0))
+        restore = Card(left)
+        restore.pack(fill="x", pady=(14, 0))
+        row2 = ctk.CTkFrame(restore, fg_color="transparent")
+        row2.pack(fill="x", padx=22, pady=14)
+        texts = ctk.CTkFrame(row2, fg_color="transparent")
+        texts.pack(side="left", fill="x", expand=True)
+        Label(texts, "Used Wood Wild Web before?", "h3").pack(anchor="w")
+        Label(texts, "Bring back your tree, decks and progress from a backup file or a saved tree picture.",
+              "small", wrap=300).pack(anchor="w")
+        Btn(row2, "📥  Restore from backup…", lambda: restore_backup(self.app, self), "secondary").pack(
+            side="right", padx=(10, 0))
         Label(left, "🔒 Your notes, AI model and progress stay in one folder on this device.", "small",
               wrap=460).pack(anchor="w", pady=(18, 0))
 

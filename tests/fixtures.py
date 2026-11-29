@@ -44,7 +44,9 @@ SLIDES = [
 ]
 
 
-def make_pptx(path: Path) -> Path:
+def make_pptx(path: Path, extra: str = "") -> Path:
+    """The photosynthesis deck. `extra` adds a final slide, so two decks made in the same second
+    aren't byte-identical (the importer would treat the second as a re-import of the first)."""
     from pptx import Presentation
     prs = Presentation()
     for i, (title, bullets, notes) in enumerate(SLIDES):
@@ -57,6 +59,10 @@ def make_pptx(path: Path) -> Path:
             body.add_paragraph().text = b
         if notes:
             s.notes_slide.notes_text_frame.text = notes
+    if extra:
+        s = prs.slides.add_slide(prs.slide_layouts[1])
+        s.shapes.title.text = extra
+        s.placeholders[1].text_frame.text = f"{extra} is covered on this slide."
     prs.save(path)
     return path
 

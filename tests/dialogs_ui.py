@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 errors: list[str] = []
+answered: list[str] = []  # titles of the dialogs the test answered, in order
 tkinter.Tk.report_callback_exception = lambda self, e, v, tb: errors.append(
     "".join(traceback.format_exception(e, v, tb)))
 
@@ -20,14 +21,15 @@ from www.ui import widgets  # noqa: E402
 from www.ui.app import App  # noqa: E402
 
 
-def answer_next_dialog(app, how, delay=400):
-    """Find the open Dialog and press its button / type into it."""
+def answer_next_dialog(app, how, delay=400, title=None):
+    """Find the open Dialog (the one called `title`, if given) and press its button / type into it.
+    With a title, a step whose dialog never appears can't answer a later step's dialog instead."""
     def go():
         dlgs, stack = [], [app]
         while stack:  # dialogs may belong to a screen, not the main window
             w = stack.pop()
             stack.extend(w.winfo_children())
-            if isinstance(w, widgets.Dialog) and w.winfo_exists():
+            if isinstance(w, widgets.Dialog) and w.winfo_exists() and title in (None, w.title()):
                 dlgs.append(w)
         if not dlgs:
             app.after(100, go)
@@ -35,6 +37,7 @@ def answer_next_dialog(app, how, delay=400):
         d = dlgs[-1]
         d.focus_force()          # triggers CTkToplevel's <FocusIn> → lift(), the call that used to crash
         d.update()
+        answered.append(d.title())
         how(d)
     app.after(delay, go)
 
@@ -99,21 +102,22 @@ def main():
     results["pack_dialog"] = True
 
     # Quiz on a deck with no questions: you're asked to generate them, then the quiz starts
-    res3 = app.core.importer.import_file(make_pptx(tmp / "No questions yet.pptx"))
+    res3 = app.core.importer.import_file(make_pptx(tmp / "No questions yet.pptx", extra="Stomata"))
+    assert res3.status == "created", "the quiz-prompt deck must be new, with no questions"
     quiz = app.screen("quiz")
     app.show("quiz")
-    answer_next_dialog(app, lambda d: d.close(True))
+    answer_next_dialog(app, lambda d: d.close(True), title="Generate questions first?")
     quiz.start_for_deck(res3.deck_id)
     for _ in range(500):
         if quiz.session is not None:
             break
         pump(app, 0.02)
-    results["quiz_prompt"] = quiz.session is not None and len(app.core.repo.list_questions(res3.deck_id)) > 0
+    results["quiz_prompt"] = "Generate questions first?" in answered and quiz.session is not None and len(app.core.repo.list_questions(res3.deck_id)) > 0
     quiz.end() if quiz.session else None
     app.show("tree")
 
     # Escape closes a dialog
-    answer_next_dialog(app, lambda d: d.event_generate("<Escape>"))
+    answer_next_dialog(app, lambda d: d.event_generate("<Escape>"), title="Escape test")
     results["escape"] = widgets.confirm(app, "Escape test", "Press Escape") is False
 
     pump(app, 0.5)
