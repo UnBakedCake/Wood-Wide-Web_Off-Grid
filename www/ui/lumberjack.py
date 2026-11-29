@@ -1,5 +1,6 @@
 """Easter egg: finish a whole quiz with every answer wrong and Siobhan North walks in with an axe
-and chops your tree down, with the meme in assets/easter/meme.png in a speech bubble.
+and chops your tree down. You ask her to put it back; she answers with the meme in
+assets/easter/meme.png.
 
 The scene is drawn once with Pillow as three layers: the backdrop with no tree, the stump below
 the cut, and the tree above it. Each frame just rotates the top layer about the cut's hinge, so the
@@ -27,7 +28,9 @@ FEET = 530  # where the boots touch the ground on lumberjack.png
 BLADE = (-70, -212)  # the blade's leading edge on axe_arm.png, from the shoulder, arm pointing up
 REST, BACK, HIT = -25, -45, 115  # arm angles, degrees anticlockwise from straight up
 FALL = 86  # how far the tree tips over
-MEME = SPRITES / "meme.png"  # what she says while chopping, in a speech bubble
+MEME = SPRITES / "meme.png"  # her answer, in a speech bubble
+COMPLAINT = "Excuse me, you've just cut down my tree. Can you put it back?"
+POP = (0.6, 0.9, 1.05, 1.0)  # a speech bubble's sizes as it pops up, one per frame
 MOUTH = (118, 150)  # where the speech bubble's tail points, on lumberjack.png
 INK, WORDS = "#2b1d14", "#7b1f17"  # bubble outline, bubble text
 # bold, friendly fonts to try for the speech bubble (macOS, Windows, Linux), else Pillow's own
@@ -44,16 +47,34 @@ def _font(px: int):
     return ImageFont.load_default(size=px)
 
 
-def speech_bubble(content: str | Image.Image, px: float) -> Image.Image:
+def _wrap(text: str, font, width: float) -> str:
+    """Break text into lines no wider than width."""
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and font.getlength(trial) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    return "\n".join(lines + [cur])
+
+
+def speech_bubble(content: str | Image.Image, px: float, tail: str = "right",
+                  max_width: float | None = None) -> Image.Image:
     """A comic speech bubble holding text or a picture, its tail pointing at the image's bottom-right
-    corner. px is the text size, or the picture's width. Drawn at 2x, scaled down for smooth edges."""
+    corner (or bottom-left, with tail="left"). px is the text size, or the picture's width; long text
+    wraps at max_width. Drawn at 2x, scaled down for smooth edges."""
     ss = 2
     if isinstance(content, str):
         font = _font(max(8, round(px * ss)))
-        left, top, right, bottom = font.getbbox(content)
-        cw, ch = right - left, bottom - top
         pad = px * ss * 0.5
         padx, pady = pad * 1.5, pad
+        if max_width:
+            content = _wrap(content, font, max_width * ss - 2 * padx)
+        probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+        left, top, right, bottom = probe.multiline_textbbox((0, 0), content, font=font, align="center")
+        cw, ch = right - left, bottom - top
         line = max(2, round(px * ss * 0.12))
     else:
         cw = round(px * ss)
@@ -62,7 +83,8 @@ def speech_bubble(content: str | Image.Image, px: float) -> Image.Image:
         padx = pady = pad
         line = max(2, round(cw * 0.012))
     w, h = cw + 2 * padx, ch + 2 * pady
-    radius = h / 2 if isinstance(content, str) else pad * 2.5  # a pill for words, a rounded card for a picture
+    # a pill for a few words, a rounded card for a picture or several lines
+    radius = h / 2 if isinstance(content, str) and "\n" not in content else pad * 2.5
     tip_len = min(w, h) * 0.45 if isinstance(content, str) else h * 0.28
     m = line + 1  # room for the outline round the edge
     size = (round(m + w + tip_len * 0.6 + m), round(m + h + tip_len + m))
@@ -72,18 +94,23 @@ def speech_bubble(content: str | Image.Image, px: float) -> Image.Image:
     sd.rounded_rectangle([m, m, m + w, m + h], radius=radius, fill=255)
     tip = (size[0] - m, size[1] - m)
     sd.polygon([(m + w * 0.62, m + h * 0.6), (m + w * 0.84, m + h * 0.6), tip], fill=255)
+    left_x = m  # where the body starts
+    if tail == "left":  # the body is symmetrical, so mirroring only moves the tail
+        shape = ImageOps.mirror(shape)
+        left_x = size[0] - m - w
     ink = shape.filter(ImageFilter.MaxFilter(2 * line + 1))
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     img.paste(Image.new("RGBA", size, (0, 0, 0, 60)), (round(line * 1.5), round(line * 1.5)), ink)  # shadow
     img.paste(Image.new("RGBA", size, INK), (0, 0), ink)
     img.paste(Image.new("RGBA", size, "white"), (0, 0), shape)
     if isinstance(content, str):
-        ImageDraw.Draw(img).text((m + w / 2, m + h / 2), content, font=font, fill=WORDS, anchor="mm")
+        ImageDraw.Draw(img).multiline_text((left_x + w / 2, m + h / 2), content, font=font, fill=WORDS,
+                                           anchor="mm", align="center", spacing=round(px * ss * 0.25))
     else:
         pic = content.convert("RGBA").resize((cw, ch), Image.LANCZOS)
         corners = Image.new("L", pic.size, 0)
         ImageDraw.Draw(corners).rounded_rectangle([0, 0, cw - 1, ch - 1], radius=pad * 1.5, fill=255)
-        img.paste(pic, (round(m + padx), round(m + pady)), corners)
+        img.paste(pic, (round(left_x + padx), round(m + pady)), corners)
     return img.resize((max(1, img.width // ss), max(1, img.height // ss)), Image.LANCZOS)
 
 
@@ -105,7 +132,7 @@ class ChopDown:
         self.scene_item = c.create_image(0, 0, anchor="nw", tags=TAG)
         self.body_item = c.create_image(0, 0, anchor="nw", tags=TAG)
         self.arm_item = c.create_image(0, 0, anchor="center", tags=TAG)
-        self.bubble_item = None
+        self.bubbles: dict[str, int] = {}  # speaker -> canvas item
         self._keep: dict = {}  # PhotoImages must stay referenced while shown
         view.busy = True
         c.delete("tree")
@@ -189,28 +216,40 @@ class ChopDown:
         self.c.itemconfigure(self.arm_item, image=self.arm_cache[key])
         self.c.coords(self.arm_item, x + sx, y + SHOULDER[1] * self.k)
 
-    def _say(self, text: str | None = None, scale: float = 1.0) -> None:
-        """Show a speech bubble from Siobhan's mouth (or change what it says): the words given,
-        or with no words, the meme picture."""
-        x, y = self.stand_x + MOUTH[0] * self.k, self.top_y + MOUTH[1] * self.k
-        key = ("bubble", text, scale)
+    def _bubble(self, who: str, key, make: Callable[[], Image.Image], x: float, y: float, anchor: str) -> None:
+        """Show (or change) a speech bubble. Each speaker has one; its tail's tip goes at (x, y)."""
         if key not in self._keep:
-            if text is None:  # as wide as fits left of her mouth and below the top of the canvas
-                meme = Image.open(MEME)
-                width = min(self.w * 0.7, (x - 8) / 1.25, (y - 8) / (meme.height / meme.width * 1.45))
-                bubble = speech_bubble(meme, width * scale)
-            else:
-                bubble = speech_bubble(text, max(14.0, 24 * self.k / 0.6) * scale)
-            self._keep[key] = ImageTk.PhotoImage(bubble, master=self.c)
-        if self.bubble_item is None:
-            self.bubble_item = self.c.create_image(x, y, anchor="se", tags=TAG)
-        self.c.itemconfigure(self.bubble_item, image=self._keep[key])
-        self.c.coords(self.bubble_item, x, y)
+            self._keep[key] = ImageTk.PhotoImage(make(), master=self.c)
+        if who not in self.bubbles:
+            self.bubbles[who] = self.c.create_image(x, y, anchor=anchor, tags=TAG)
+        self.c.itemconfigure(self.bubbles[who], image=self._keep[key])
+        self.c.coords(self.bubbles[who], x, y)
+
+    def _say(self, text: str | None = None, scale: float = 1.0) -> None:
+        """A speech bubble from Siobhan's mouth: the words given or, with no words, the meme."""
+        x, y = self.stand_x + MOUTH[0] * self.k, self.top_y + MOUTH[1] * self.k
+
+        def make():
+            if text is not None:
+                return speech_bubble(text, max(14.0, 24 * self.k / 0.6) * scale)
+            meme = Image.open(MEME)  # as wide as fits left of her mouth and below the top of the canvas
+            width = min(self.w * 0.7, (x - 8) / 1.25, (y - 8) / (meme.height / meme.width * 1.45))
+            return speech_bubble(meme, width * scale)
+
+        self._bubble("siobhan", ("siobhan", text, scale), make, x, y, "se")
+
+    def _you_say(self, text: str, scale: float = 1.0) -> None:
+        """A speech bubble from you, the player, just out of shot at the bottom left."""
+        x, y = 6, self.ground_y + (self.h - self.ground_y) * 0.55
+        width = min(self.w * 0.6, self.stand_x - 16)
+        self._bubble("you", ("you", text, scale),
+                     lambda: speech_bubble(text, max(13.0, 18 * self.k / 0.6) * scale, "left", width * scale),
+                     x, y, "sw")
 
     def _hush(self) -> None:
-        if self.bubble_item is not None:
-            self.c.delete(self.bubble_item)
-            self.bubble_item = None
+        for item in self.bubbles.values():
+            self.c.delete(item)
+        self.bubbles.clear()
 
     def _chips(self, x: float, y: float, n: int = 9) -> None:
         """Wood chips fly off the trunk, away from the axe, and land on the grass."""
@@ -251,11 +290,8 @@ class ChopDown:
                 self._place(self.stand_x, BACK + (HIT - BACK) * (a + 1) / 4)
                 yield 22
             self._chips(self.trunk_x - self.trunk_w / 2, self.cut_y)
-            # the meme pops up in a speech bubble on the first chop, then bounces on each one after
-            pops = (0.6, 0.9, 1.05, 1.0) if n == 0 else (1.04, 1.02, 1.0, 1.0)
-            for wobble, pop in zip((1.5, -1.0, 0.5, 0), pops):
+            for wobble in (1.5, -1.0, 0.5, 0):
                 self._draw_tree(wobble)
-                self._say(scale=pop)
                 yield 40
             yield 160
             if n < 2:
@@ -274,7 +310,19 @@ class ChopDown:
         for angle in (FALL - 5, FALL - 2, FALL):
             self._draw_tree(angle, cut_face=True)
             yield 60
-        yield 1000
+        yield 700
+        self._hush()
+        for a in range(5):  # she lowers the axe
+            self._place(self.stand_x, HIT + (REST - HIT) * (a + 1) / 5)
+            yield 30
+        for pop in POP:  # you complain...
+            self._you_say(COMPLAINT, pop)
+            yield 40
+        yield 2600
+        for pop in POP:  # ...and she answers with the meme
+            self._say(scale=pop)
+            yield 40
+        yield 3800
         self._hush()
         for i in range(24):  # and off she goes
             t = (i + 1) / 24

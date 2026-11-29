@@ -66,7 +66,7 @@ def main():
         quiz.next()
         pump(app, 0.15)
     start = time.time()
-    while quiz.tree.busy and time.time() - start < 15 * slow:
+    while quiz.tree.busy and time.time() - start < 30 * slow:
         pump(app, 0.05)
     chopped = not quiz.tree.busy and app.core.economy.state().stage_name == "Seed"
     pump(app, 1.0 + (float(sys.argv[2]) if len(sys.argv) > 2 else 0))
