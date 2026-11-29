@@ -119,6 +119,9 @@ class HomeScreen(ctk.CTkFrame):
         status = f"{st.stage_name} · {growth}.  {HEALTH_HINTS[st.health]}"
         if st.holiday_until and st.holiday_until > self.app.core.repo.now():
             status += f"  Holiday mode until {dt.datetime.fromtimestamp(st.holiday_until):%d %b}."
+        if scene.season == "winter":  # so snow isn't mistaken for a dry, unhealthy tree
+            on_clock = " on the app's clock" if float(self.app.setting("time_offset", "0")) else ""
+            status += f"  It's winter{on_clock}, so there's snow on the ground."
         self.status_l.configure(text=status)
         off = float(self.app.setting("time_offset", "0"))
         self.clock_l.configure(text=f"App clock is {off / 86400:+.1f} days from real time." if off else

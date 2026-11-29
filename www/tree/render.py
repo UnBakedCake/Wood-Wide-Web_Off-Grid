@@ -22,6 +22,8 @@ PALETTES = {
 }
 SEASON_SHIFT = {"spring": "#9ccc65", "summer": None, "autumn": "#e0782b", "winter": "#b0a58a"}
 SUBJECT_COLOURS = ["#e5a50a", "#3584e4", "#c061cb", "#e66100", "#26a269", "#c01c28", "#1c71d8", "#865e3c"]
+SNOW, SNOW_SHADE = "#f1f5f9", "#d5e1ec"  # winter ground: clearly snow, not dry grey earth
+GRASS, DRY_GROUND = "#6b8f3a", "#8b8a4a"
 BARK = "#5b3a24"
 BARK_DORMANT = "#6e6259"
 BLOSSOM = "#f8c8dc"
@@ -276,11 +278,18 @@ def _background(p: Painter, bg: str, scene: Scene) -> None:
 
 
 def _ground(p: Painter, eq: set, scene: Scene) -> None:
-    snowy = "bg_snow" in eq or scene.season == "winter"
-    base = "#d3dde6" if snowy else ("#6b8f3a" if scene.health in ("Healthy", "Thirsty") else "#8b8a4a")
+    snowy = is_snowy(scene)
+    base = ground_colour(scene)
     p.rect(-3000, GROUND_Y, W + 3000, H + 3000, base)
+    ridge = SNOW_SHADE if snowy else mix(base, "#ffffff", 0.12)
     p.polygon([(-3000, GROUND_Y + 6), (250, GROUND_Y - 10), (520, GROUND_Y + 2), (780, GROUND_Y - 12),
-               (W + 3000, GROUND_Y + 4), (W + 3000, GROUND_Y + 20), (-3000, GROUND_Y + 20)], mix(base, "#ffffff", 0.12))
+               (W + 3000, GROUND_Y + 4), (W + 3000, GROUND_Y + 20), (-3000, GROUND_Y + 20)], ridge)
+    if snowy:  # soft drifts, so it reads as snow
+        rng = random.Random(f"{scene.seed}:drifts")
+        for _ in range(7):
+            x, y = rng.uniform(40, 960), GROUND_Y + rng.uniform(28, 110)
+            p.oval(x, y + 3, rng.uniform(40, 90), rng.uniform(7, 12), SNOW_SHADE)
+            p.oval(x, y, rng.uniform(36, 80), rng.uniform(6, 10), "#ffffff")
     if "pot_terracotta" in eq:
         _terracotta_pot(p, scene, base)
     elif "ground_moss" in eq:
@@ -294,11 +303,14 @@ def _ground(p: Painter, eq: set, scene: Scene) -> None:
             y = GROUND_Y + rng.uniform(4, 40)
             p.line(x, y, x, y - 12, 1.5, "#3d7a2a")
             p.oval(x, y - 14, 4, 4, rng.choice(["#5b7fe0", "#f3f3f3", "#f0c419", "#b06ad9"]))
-    else:  # grassy meadow
+    else:  # grassy meadow; in snow, only a few frosted tips poke through
         rng = random.Random(f"{scene.seed}:grass")
-        for _ in range(40):
+        for _ in range(14 if snowy else 40):
             x = rng.uniform(380, 620)
-            p.line(x, GROUND_Y + 4, x + rng.uniform(-5, 5), GROUND_Y - rng.uniform(6, 14), 2, "#4f7d2a")
+            tip_x, tip_y = x + rng.uniform(-5, 5), GROUND_Y - rng.uniform(5, 10 if snowy else 14)
+            p.line(x, GROUND_Y + 4, tip_x, tip_y, 2, "#7f9c84" if snowy else "#4f7d2a")
+            if snowy:
+                p.oval(tip_x, tip_y, 1.6, 1.6, "#ffffff")
 
 
 def _terracotta_pot(p: Painter, scene: Scene, ground: str) -> None:
@@ -409,13 +421,21 @@ def fit(geom: TreeGeometry, width: int, height: int) -> tuple[float, float, floa
     return s, width / 2 - 500 * s, (height - H * s) / 2
 
 
+def is_snowy(scene: Scene) -> bool:
+    return "bg_snow" in scene.equipped or scene.season == "winter"
+
+
+def ground_colour(scene: Scene) -> str:
+    """Snow in winter; otherwise green grass, or dry olive earth when the tree is wilting or dormant."""
+    if is_snowy(scene):
+        return SNOW
+    return GRASS if scene.health in ("Healthy", "Thirsty") else DRY_GROUND
+
+
 def edge_colours(scene: Scene) -> tuple[str, str]:
     """(sky, ground) colours used to extend the scene out to the canvas edges."""
-    eq = set(scene.equipped)
     bg = next((e for e in scene.equipped if e in BACKGROUNDS), "bg_day")
-    snowy = "bg_snow" in eq or scene.season == "winter"
-    ground = "#d3dde6" if snowy else ("#6b8f3a" if scene.health in ("Healthy", "Thirsty") else "#8b8a4a")
-    return BACKGROUNDS[bg][0], ground
+    return BACKGROUNDS[bg][0], ground_colour(scene)
 
 
 def tree_title(person: str) -> str:

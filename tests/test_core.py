@@ -315,6 +315,16 @@ def test_create_your_own_quiz(core):
     assert core.packs.build(deck_id)  # it can be shared like any deck
 
 
+def test_ground_colour_follows_water_except_in_snow():
+    """Dry ground is olive and goes green again once watered; winter is snow whatever the water."""
+    from www.tree.render import DRY_GROUND, GRASS, SNOW, Scene, ground_colour
+    autumn = Scene(seed=1, growth_points=50, season="autumn")
+    assert ground_colour(Scene(**{**autumn.__dict__, "health": "Wilting"})) == DRY_GROUND
+    assert ground_colour(Scene(**{**autumn.__dict__, "health": "Thirsty"})) == GRASS
+    for health in ("Dormant", "Healthy"):
+        assert ground_colour(Scene(seed=1, growth_points=50, season="winter", health=health)) == SNOW
+
+
 def test_shop_balance_never_negative(core):
     from www.workers import FriendlyError
     with pytest.raises(FriendlyError):
