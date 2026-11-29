@@ -36,7 +36,11 @@ def snap(app, name):
     import subprocess
     pump(app, 0.4)
     x, y, w, h = app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()
-    subprocess.run(["screencapture", "-x", "-R", f"{x},{y},{w},{h}", str(shots / f"{name}.png")], check=False)
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", "-R", f"{x},{y},{w},{h}", str(shots / f"{name}.png")], check=False)
+    else:  # Windows / Linux: Pillow can grab the screen
+        from PIL import ImageGrab
+        ImageGrab.grab((x, y, x + w, y + h)).save(shots / f"{name}.png")
 
 
 def main():

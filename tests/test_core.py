@@ -289,7 +289,7 @@ def test_background_music_falls_back_to_a_player(monkeypatch):
     assert bm._stop.is_set() and bm._proc.poll() == 0
 
 
-def test_create_your_own_quiz(core):
+def test_create_your_own_quiz(core, tmp_path):
     """A home-made quiz becomes a deck whose questions quiz, check answers and point back to themselves."""
     from www.workers import FriendlyError
     q = {"stem": "  What do plants  take in? ", "options": ["Carbon dioxide", "Oxygen", "Helium", "Neon"],
@@ -312,7 +312,10 @@ def test_create_your_own_quiz(core):
         core.custom.create(" ", [q])
     with pytest.raises(FriendlyError, match="at least one"):
         core.custom.create("Empty", [])
-    assert core.packs.build(deck_id)  # it can be shared like any deck
+    # it can be shared like any deck: the pack must survive the receiver's checks, not just be built
+    pack = core.packs.load_file(core.packs.save_json(core.packs.build(deck_id), tmp_path / "q.json"))
+    copy = core.packs.import_pack(pack)
+    assert [x["stem"] for x in core.repo.list_questions(copy)] == ["What do plants take in?", "Again?"]
 
 
 def test_shop_balance_never_negative(core):

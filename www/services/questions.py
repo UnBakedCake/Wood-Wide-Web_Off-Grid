@@ -107,7 +107,8 @@ def validate_question(q: Any) -> Optional[dict]:
     if not isinstance(q, dict):
         return None
     stem = q.get("stem") or q.get("question")
-    if not isinstance(stem, str) or not 8 <= len(stem.strip()) <= 400:
+    # 3+ characters: a home-made question like "Again?" is fine, and must survive being shared
+    if not isinstance(stem, str) or not 3 <= len(stem.strip()) <= 400:
         return None
     opts = _options(q.get("options") or q.get("choices"))
     if opts is None:
