@@ -7,6 +7,7 @@ import sys
 import customtkinter as ctk
 
 from ... import config
+from ...services import volume
 from ...services.profile import ProfileService
 from ...tree.render import tree_filename, tree_title
 from .. import theme as T
@@ -27,6 +28,7 @@ class SettingsScreen(ctk.CTkFrame):
         self._ai_card(s)
         self._voice_card(s)
         self._tree_card(s)
+        self._sound_card(s)
         self._data_card(s)
         self._about_card(s)
 
@@ -120,9 +122,71 @@ class SettingsScreen(ctk.CTkFrame):
             Btn(fr, f"+{d} d", lambda d=d: self.ff(d), "ghost", width=60).pack(side="left", padx=2)
         Btn(fr, "Reset", self.reset_clock, "ghost", width=70).pack(side="left", padx=2)
 
+    def _sound_card(self, s):
+        """Volume for everything, and separately for music, sound effects and the reading voice."""
+        c = self._card(s, 3, 0, "🎵 Sound & music", span=2)
+        self.mute_var = ctk.BooleanVar(value=volume.muted())
+        Switch(c, "Mute all sound", command=lambda: self._set_mute(), variable=self.mute_var).pack(
+            anchor="w", padx=16, pady=(0, 4))
+        grid = ctk.CTkFrame(c, fg_color="transparent")
+        grid.pack(fill="x", padx=8, pady=(4, 14))
+        grid.grid_columnconfigure((0, 1), weight=1, uniform="v")
+        self.vol_labels: dict[str, ctk.CTkLabel] = {}
+        rows = [
+            ("master", "🔈 Overall volume", "Turns everything up or down together.", None),
+            ("music", "🎵 Background music", "The woodland music that plays while you study.", None),
+            ("effects", "🔔 Sound effects", "Quiz reactions, the lumberjack and other short sounds.",
+             ("▶ Test", self._test_effect)),
+            ("voice", "🗣 Reading voice", "Read-aloud for summaries, slides and questions.",
+             ("▶ Test", self._test_voice)),
+        ]
+        for i, (kind, title, hint, test) in enumerate(rows):
+            cell = ctk.CTkFrame(grid, fg_color="transparent")
+            cell.grid(row=i // 2, column=i % 2, sticky="ew", padx=8, pady=6)
+            head = ctk.CTkFrame(cell, fg_color="transparent")
+            head.pack(fill="x")
+            Label(head, title, "body").pack(side="left")
+            self.vol_labels[kind] = Label(head, "", "body", color=T.MUTED)
+            self.vol_labels[kind].pack(side="left", padx=8)
+            if test:
+                Btn(head, test[0], test[1], "ghost", width=70).pack(side="right")
+            row = ctk.CTkFrame(cell, fg_color="transparent")
+            row.pack(fill="x")
+            sl = ctk.CTkSlider(row, from_=0, to=1, number_of_steps=20, button_color=T.BROWN,
+                               progress_color=T.PRIMARY, command=lambda v, k=kind: self._set_volume(k, v))
+            sl.set(volume.level(kind))
+            sl.pack(side="left", fill="x", expand=True, pady=4)
+            Label(cell, hint, "small", wrap=360).pack(anchor="w")
+            self._vol_label(kind)
+
+    def _vol_label(self, kind):
+        pct = round(volume.level(kind) * 100)
+        self.vol_labels[kind].configure(text="off" if pct == 0 else f"{pct}%")
+
+    def _set_volume(self, kind, v):
+        volume.set_level(kind, round(float(v) * 20) / 20)
+        self._vol_label(kind)
+
+    def _set_mute(self):
+        volume.set_muted(bool(self.mute_var.get()))
+        self.app.toast.show("All sound is muted." if volume.muted() else "Sound is back on.")
+
+    def _test_effect(self):
+        if volume.get("effects") <= 0:
+            self.app.toast.show("Sound effects are muted or at 0%. Turn them up to hear the test.", "info")
+            return
+        from ...services import sfx
+        sfx.play(config.ASSETS_DIR / "easter" / "so_close.mp3")
+
+    def _test_voice(self):
+        if volume.get("voice") <= 0:
+            self.app.toast.show("The reading voice is muted or at 0%. Turn it up to hear the test.", "info")
+            return
+        self.app.speak("This is how loud I'll read your notes.")
+
     def _data_card(self, s):
         """Where the data lives, backup, restore and delete."""
-        d = self._card(s, 3, 0, "🔒 Where is my data?", span=2)
+        d = self._card(s, 4, 0, "🔒 Where is my data?", span=2)
         self.data_l = Label(d, "", "body", wrap=820)
         self.data_l.pack(anchor="w", padx=16)
         Label(d, "Everything lives in this one folder: one SQLite database and a cache of audio. Nothing is "
@@ -141,7 +205,7 @@ class SettingsScreen(ctk.CTkFrame):
         Btn(dr, "🗑 Delete all my data", self.delete_all, "danger").pack(side="right", padx=4)
 
     def _about_card(self, s):
-        about = self._card(s, 4, 0, "🌍 About", span=2)
+        about = self._card(s, 5, 0, "🌍 About", span=2)
         Label(about, "Wood Wild Web works with Wi-Fi turned off. The only connections it ever makes are to the local "
                      "AI on this laptop (localhost) and, if you turn sharing on, to classmates on your own network. "
                      "Models: Qwen 2.5 7B and Gemma 3 4B, run locally by Ollama.Voice: Piper (rhasspy). Font: OpenDyslexic (SIL OFL). "

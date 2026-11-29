@@ -17,8 +17,41 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import config
+from . import volume as user_volume
 
 log = logging.getLogger(__name__)
+
+
+def at_volume(path: Path, level: float) -> Path:
+    """The clip at this volume (0-1). The system players can't turn a .wav down, so a quieter
+    copy is written next to it once and reused. Full volume, or a format we can't scale, plays as is."""
+    if level >= 0.995:
+        return path
+    pct = max(0, round(level * 100))
+    out = path.with_name(f"{path.stem}.v{pct}.wav")
+    if out.exists():
+        return out
+    try:
+        import array
+        with wave.open(str(path), "rb") as w:
+            params, raw = w.getparams(), w.readframes(w.getnframes())
+        if params.sampwidth != 2:  # Piper and SAPI write 16-bit audio; leave anything else alone
+            return path
+        samples = array.array("h", raw)
+        if sys.byteorder == "big":
+            samples.byteswap()
+        samples = array.array("h", (int(s * level) for s in samples))
+        if sys.byteorder == "big":
+            samples.byteswap()
+        tmp = out.with_suffix(".tmp")
+        with wave.open(str(tmp), "wb") as w:
+            w.setparams(params)
+            w.writeframes(samples.tobytes())
+        tmp.replace(out)
+        return out
+    except (OSError, wave.Error, EOFError) as exc:
+        log.warning("Couldn't make a quieter copy of %s: %s", path, exc)
+        return path
 
 IS_WINDOWS = sys.platform.startswith("win")
 SAPI_CULTURES = {"en_GB-alba-medium": "en-GB", "en_US-lessac-medium": "en-US"}
@@ -201,6 +234,7 @@ class TTSService:
         return sentences
 
     def _play_file(self, path: Path, stop: threading.Event) -> None:
+        path = at_volume(path, user_volume.get("voice"))  # Settings → Sound & music
         if IS_WINDOWS:
             self._play_windows(path, stop)
             return
