@@ -1,6 +1,6 @@
 """Easter egg: finish a whole quiz with every answer wrong and Siobhan North walks in with an axe
 and chops your tree down. You ask her to put it back; she answers with the meme in
-assets/easter/meme.png.
+assets/easter/meme.png, with a sound clip (meme.wav) playing as it appears.
 
 The scene is drawn once with Pillow as three layers: the backdrop with no tree, the stump below
 the cut, and the tree above it. Each frame just rotates the top layer about the cut's hinge, so the
@@ -16,6 +16,7 @@ from typing import Callable, Iterator
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageTk
 
 from .. import config
+from ..services import sfx
 from ..tree import accessories
 from ..tree.lsystem import BASE_X, GROUND_Y, build
 from ..tree.render import PILPainter, Scene, draw_scene, edge_colours, fit
@@ -29,6 +30,7 @@ BLADE = (-70, -212)  # the blade's leading edge on axe_arm.png, from the shoulde
 REST, BACK, HIT = -25, -45, 115  # arm angles, degrees anticlockwise from straight up
 FALL = 86  # how far the tree tips over
 MEME = SPRITES / "meme.png"  # her answer, in a speech bubble
+MEME_SOUND = SPRITES / "meme.wav"  # plays as the meme appears (converted from it_must_be_your_problem.mp3)
 COMPLAINT = "Excuse me, you've just cut down my tree. Can you put it back?"
 POP = (0.6, 0.9, 1.05, 1.0)  # a speech bubble's sizes as it pops up, one per frame
 MOUTH = (118, 150)  # where the speech bubble's tail points, on lumberjack.png
@@ -319,6 +321,7 @@ class ChopDown:
             self._you_say(COMPLAINT, pop)
             yield 40
         yield 2600
+        sfx.play(MEME_SOUND)  # the meme comes with sound
         for pop in POP:  # ...and she answers with the meme
             self._say(scale=pop)
             yield 40
@@ -342,6 +345,7 @@ class ChopDown:
         self.c.after(delay, self._tick)
 
     def finish(self) -> None:
+        sfx.stop()
         self.c.delete(TAG)
         self._keep.clear()
         self.arm_cache.clear()

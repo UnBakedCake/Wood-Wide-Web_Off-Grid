@@ -217,6 +217,41 @@ def test_chop_down_frames(core):
         assert Image.open(ASSETS_DIR / "easter" / name).mode == "RGBA"
 
 
+def test_meme_sound_is_a_playable_wav():
+    import wave
+    from www.config import ASSETS_DIR
+    with wave.open(str(ASSETS_DIR / "easter" / "meme.wav"), "rb") as w:  # winsound and aplay only play plain PCM .wav
+        assert w.getnframes() > 0
+
+
+def test_sfx_plays_and_stops(tmp_path, monkeypatch):
+    from www.services import sfx
+    started = []
+
+    class FakeProc:
+        def __init__(self, cmd, **_):
+            started.append(cmd)
+            self.killed = False
+
+        def poll(self):
+            return None if not self.killed else 0
+
+        def kill(self):
+            self.killed = True
+
+    monkeypatch.setattr(sfx, "IS_WINDOWS", False)
+    monkeypatch.setattr(sfx.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "aplay" else None)
+    monkeypatch.setattr(sfx.subprocess, "Popen", FakeProc)
+    from www.config import ASSETS_DIR
+    clip = ASSETS_DIR / "easter" / "meme.wav"
+    assert sfx.play(clip) is True
+    assert started == [["/usr/bin/aplay", str(clip)]]
+    proc = sfx._proc
+    sfx.stop()
+    assert proc.killed and sfx._proc is None
+    assert sfx.play(tmp_path / "nope.wav") is False  # a missing file is silent, not an error
+
+
 def test_shop_balance_never_negative(core):
     from www.workers import FriendlyError
     with pytest.raises(FriendlyError):
